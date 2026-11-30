@@ -117,6 +117,7 @@ function Conectividade() {
   const [locais, setLocais] = useState([]);
   const [setores, setSetores] = useState([]);
   const [equipamentos, setEquipamentos] = useState([]);
+  const [pzemsDisponiveis, setPzemsDisponiveis] = useState([]);
   const [configuracaoGlobal, setConfiguracaoGlobal] = useState({
     offline: 5,
     instavel: 2,
@@ -244,6 +245,7 @@ function Conectividade() {
           resSetores,
           resEquipamentos,
           resAlertas,
+          resPzems,
         ] = await Promise.all([
           api.get('/dispositivos-iot'),
           api.get('/pontos-medicao').catch(() => ({ data: [] })),
@@ -251,6 +253,7 @@ function Conectividade() {
           api.get('/setores').catch(() => ({ data: [] })),
           api.get('/equipamentos').catch(() => ({ data: [] })),
           api.get('/alertas').catch(() => ({ data: [] })),
+          api.get('/pzems').catch(() => ({ data: [] })),
         ]);
 
         const extrair = (res) =>
@@ -261,6 +264,7 @@ function Conectividade() {
         const listaLocais = extrair(resLocais);
         const listaSetores = extrair(resSetores);
         const listaEquipamentos = extrair(resEquipamentos);
+        const listaPzems = extrair(resPzems);
 
         setLocais(listaLocais);
         setSetores(listaSetores);
@@ -276,6 +280,26 @@ function Conectividade() {
           )
         );
         setDispositivos(normalizados);
+        const pzemsConectados = listaPzems.map((pzem) => {
+          const ponto = listaPontos.find(
+            (item) => Number(item.id) === Number(pzem.id_ponto_medicao)
+          );
+          const dispositivo = normalizados.find(
+            (item) => Number(item.id_dispositivo_iot) === Number(ponto?.id_dispositivo_iot)
+          );
+          return {
+            ...dispositivo,
+            ...pzem,
+            id_pzem: pzem.id,
+            id_dispositivo_iot: dispositivo?.id_dispositivo_iot || ponto?.id_dispositivo_iot,
+            identificador: dispositivo?.identificador || pzem.identificador || '',
+            conectado:
+              dispositivo?.status === 'Online' ||
+              Number(dispositivo?.wifi) === 1 ||
+              Number(dispositivo?.mqtt) === 1,
+          };
+        }).filter((pzem) => pzem.conectado || listaPzems.length === 0);
+        setPzemsDisponiveis(pzemsConectados);
 
         setDispositivoDetalhes((atual) =>
           atual
@@ -447,9 +471,50 @@ function Conectividade() {
       status: (dadosForm.status || 'offline').toLowerCase(),
     };
 
+    const monitoradoPor = dadosForm.monitoradoPor || 'Não associado';
+    const temVinculo =
+      monitoradoPor !== 'Não associado' &&
+      Boolean(dadosForm.id_local || dadosForm.id_setor || dadosForm.id_equipamento);
+
+    const criarPontoSeNecessario = async (idFinal) => {
+      if (!idFinal || !temVinculo) return;
+
+      const resPontos = await api.get('/pontos-medicao').catch(() => ({ data: [] }));
+      const listaPontos = Array.isArray(resPontos.data)
+        ? resPontos.data
+        : resPontos.data?.dados || [];
+      const pontoExistente = listaPontos.some(
+        (ponto) => Number(ponto.id_dispositivo_iot) === Number(idFinal)
+      );
+      if (pontoExistente) return;
+
+      await api.post('/pontos-medicao', {
+        nome: `Ponto ${payloadConectividade.nome}`,
+        descricao: `Medição via ${identificador}`,
+        data_instalacao: hojeIso,
+        status: 'Ativo',
+        id_local:
+          monitoradoPor === 'Local' && dadosForm.id_local
+            ? Number(dadosForm.id_local)
+            : null,
+        id_setor:
+          monitoradoPor === 'Setor' && dadosForm.id_setor
+            ? Number(dadosForm.id_setor)
+            : null,
+        id_equipamento:
+          monitoradoPor === 'Equipamento' && dadosForm.id_equipamento
+            ? Number(dadosForm.id_equipamento)
+            : null,
+        id_dispositivo_iot: Number(idFinal),
+      });
+    };
+
     try {
       if (idBanco) {
         await api.put(`/dispositivos-iot/${idBanco}`, payloadConectividade);
+        if (dadosForm.pzemSelecionadoId) {
+          await criarPontoSeNecessario(idBanco);
+        }
       } else {
         const resPost = await api.post('/dispositivos-iot', payloadConectividade);
         const retorno = resPost.data?.dados ?? resPost.data;
@@ -465,13 +530,6 @@ function Conectividade() {
           if (criado) idFinal = criado.id_dispositivo_iot || criado.id;
         }
 
-        const monitoradoPor = dadosForm.monitoradoPor || 'Não associado';
-        const temVinculo =
-          monitoradoPor !== 'Não associado' &&
-          Boolean(
-            dadosForm.id_local || dadosForm.id_setor || dadosForm.id_equipamento
-          );
-
         if (idFinal && temVinculo) {
           setVinculoSalvo(idFinal, {
             monitoradoPor,
@@ -480,27 +538,7 @@ function Conectividade() {
             id_equipamento: dadosForm.id_equipamento,
           });
 
-          await api
-            .post('/pontos-medicao', {
-              nome: `Ponto ${payloadConectividade.nome}`,
-              descricao: `Medição via ${identificador}`,
-              data_instalacao: hojeIso,
-              status: 'Ativo',
-              id_local:
-                monitoradoPor === 'Local' && dadosForm.id_local
-                  ? Number(dadosForm.id_local)
-                  : null,
-              id_setor:
-                monitoradoPor === 'Setor' && dadosForm.id_setor
-                  ? Number(dadosForm.id_setor)
-                  : null,
-              id_equipamento:
-                monitoradoPor === 'Equipamento' && dadosForm.id_equipamento
-                  ? Number(dadosForm.id_equipamento)
-                  : null,
-              id_dispositivo_iot: Number(idFinal),
-            })
-            .catch(() => {});
+          await criarPontoSeNecessario(idFinal).catch(() => {});
         }
       }
 
@@ -663,6 +701,7 @@ function Conectividade() {
         locais={locais}
         setores={setores}
         equipamentos={equipamentos}
+        pzemsDisponiveis={pzemsDisponiveis}
         onSalvar={handleSalvarDispositivo}
       />
 

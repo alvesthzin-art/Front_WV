@@ -32,10 +32,12 @@ export default function Operacional({
   // Carrega dados e relaciona Equipamentos com Setores e Locais do MySQL
   const carregarDadosOperacionais = async () => {
     try {
-      const [resEquipamentos, resSetores, resLocais] = await Promise.all([
+      const [resEquipamentos, resSetores, resLocais, resPontos, resDispositivos] = await Promise.all([
         api.get('/equipamentos').catch(() => ({ data: [] })),
         api.get('/setores').catch(() => ({ data: [] })),
-        api.get('/locais').catch(() => ({ data: [] }))
+        api.get('/locais').catch(() => ({ data: [] })),
+        api.get('/pontos-medicao').catch(() => ({ data: [] })),
+        api.get('/dispositivos-iot').catch(() => ({ data: [] })),
       ]);
 
       const extrair = (res, chave) =>
@@ -46,6 +48,8 @@ export default function Operacional({
       const listaEquipamentos = extrair(resEquipamentos, 'equipamentos');
       const listaSetores = extrair(resSetores, 'setores');
       const listaLocais = extrair(resLocais, 'locais');
+      const listaPontos = extrair(resPontos, 'pontos');
+      const listaDispositivos = extrair(resDispositivos, 'dispositivos');
 
       const equipamentosEnriquecidos = listaEquipamentos.map(eq => {
         const idEquip = Number(eq.id_equipamento || eq.id);
@@ -56,6 +60,14 @@ export default function Operacional({
         const localEncontrado = listaLocais.find(
           l => Number(l.id_local || l.id) === Number(idLocalReal)
         );
+        const pontoMedicao = listaPontos.find(
+          ponto => Number(ponto.id_equipamento) === idEquip
+        );
+        const dispositivoAssociado = listaDispositivos.find(
+          dispositivo =>
+            Number(dispositivo.id_dispositivo_iot || dispositivo.id) ===
+            Number(pontoMedicao?.id_dispositivo_iot)
+        );
 
         return {
           ...eq,
@@ -63,7 +75,11 @@ export default function Operacional({
           id_setor: eq.id_setor ? Number(eq.id_setor) : '',
           id_local: idLocalReal ? Number(idLocalReal) : '',
           nomeSetor: setorEncontrado ? setorEncontrado.nome : (eq.setor || 'Sem setor'),
-          nomeLocal: localEncontrado ? localEncontrado.nome : (eq.local || 'Sem local')
+          nomeLocal: localEncontrado ? localEncontrado.nome : (eq.local || 'Sem local'),
+          pzemAssociado:
+            dispositivoAssociado?.identificador ||
+            dispositivoAssociado?.codigo_identificacao ||
+            (pontoMedicao ? `PZEM ${pontoMedicao.id}` : 'Não associado'),
         };
       });
 
@@ -432,6 +448,16 @@ export default function Operacional({
               </div>
 
               <div className="sm:col-span-2">
+                <label className="block text-[11px] font-medium text-slate-400 mb-1.5">PZEM associado</label>
+                <input
+                  type="text"
+                  value={formEdicao.pzemAssociado || 'Não associado'}
+                  readOnly
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-400 outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Descrição</label>
                 <textarea 
                   rows={3}
@@ -567,7 +593,7 @@ export default function Operacional({
                 <th className="px-5 py-3 font-semibold">{abaAtiva === 'Equipamentos' ? 'Equipamento' : abaAtiva === 'Setores' ? 'Setor / Código' : 'Local / Código'}</th>
                 <th className="px-4 py-3 font-semibold">{abaAtiva === 'Equipamentos' ? 'Local' : abaAtiva === 'Setores' ? 'Local de Pertencimento' : 'Setores Vinculados'}</th>
                 <th className="px-4 py-3 font-semibold">{abaAtiva === 'Equipamentos' ? 'Setor' : abaAtiva === 'Setores' ? 'Equipamentos Vinculados' : 'Equipamentos'}</th>
-                <th className="px-4 py-3 font-semibold">{abaAtiva === 'Equipamentos' ? 'Potência' : 'Consumo Acumulado'}</th>
+                <th className="px-4 py-3 font-semibold">{abaAtiva === 'Equipamentos' ? 'PZEM associado' : 'Consumo Acumulado'}</th>
                 {abaAtiva === 'Equipamentos' && <th className="px-4 py-3 font-semibold">Consumo</th>}
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 text-center font-semibold">Ações</th>
@@ -593,7 +619,7 @@ export default function Operacional({
                     </td>
                     <td className="px-4 py-4 text-slate-300">{abaAtiva === 'Equipamentos' ? (item.nomeLocal || '-') : (item.local || item.setores || '-')}</td>
                     <td className="px-4 py-4 text-slate-300">{abaAtiva === 'Equipamentos' ? (item.nomeSetor || '-') : (item.setor || '-')}</td>
-                    <td className="px-4 py-4 text-slate-300 font-medium">{item.potencia_nominal ? `${item.potencia_nominal} W` : (item.potencia || '0.0')}</td>
+                    <td className="px-4 py-4 text-slate-300 font-medium">{abaAtiva === 'Equipamentos' ? (item.pzemAssociado || 'Não associado') : (item.potencia_nominal ? `${item.potencia_nominal} W` : (item.potencia || '0.0'))}</td>
                     {abaAtiva === 'Equipamentos' && <td className="px-4 py-4 text-slate-300 font-medium">{item.consumo || '0.0 kWh'}</td>}
                     <td className="px-4 py-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium border ${

@@ -10,6 +10,7 @@ function DispositivoFormModal({
   locais = [],
   setores = [],
   equipamentos = [],
+  pzemsDisponiveis = [],
   onSalvar,
 }) {
   const isEdicao = Boolean(dispositivoParaEditar);
@@ -66,11 +67,13 @@ function DispositivoFormModal({
   };
 
   const [form, setForm] = useState(estadoInicial);
+  const [pzemSelecionadoId, setPzemSelecionadoId] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
 
     if (dispositivoParaEditar) {
+      setPzemSelecionadoId('');
       const equipEncontrado = opcoesEquipamentos.find(
         (eq) =>
           (dispositivoParaEditar.id_equipamento &&
@@ -206,6 +209,7 @@ function DispositivoFormModal({
             : '',
       });
     } else {
+      setPzemSelecionadoId('');
       setForm({
         ...estadoInicial,
         dataInstalacao: new Date().toISOString().split('T')[0],
@@ -221,6 +225,30 @@ function DispositivoFormModal({
 
   const handleChange = (field, value) =>
     setForm((prev) => ({ ...prev, [field]: value }));
+
+  const selecionarPzem = (id) => {
+    setPzemSelecionadoId(id);
+    const pzem = pzemsDisponiveis.find(
+      (item) => String(item.id_pzem || item.id_dispositivo_iot || item.id) === String(id)
+    );
+    if (!pzem) return;
+
+    setForm((prev) => ({
+      ...prev,
+      id_dispositivo_iot: pzem.id_dispositivo_iot || '',
+      id: pzem.identificador || pzem.codigo_identificacao || pzem.id || '',
+      modelo: pzem.modelo || '',
+      numeroSerie: pzem.numeroSerie || pzem.numero_serie || '',
+      macAddress: pzem.macAddress || pzem.mac_address || '',
+      firmware: pzem.firmware || pzem.versao_firmware || '',
+      ssid: pzem.ssid || '',
+      ipEstatico: pzem.ipEstatico || pzem.ip || '',
+      broker: pzem.broker || '',
+      porta: String(pzem.porta || pzem.port || 1883),
+      topico: pzem.topico || pzem.topic || '',
+      clientId: pzem.clientId || pzem.client_id || '',
+    }));
+  };
 
   const handleChangeTipoAssociacao = (novoTipo) => {
     if (isEdicao) return;
@@ -347,6 +375,7 @@ function DispositivoFormModal({
     const identificadorLimpo = (form.id || '').trim();
     const dadosNormalizados = {
       ...form,
+      pzemSelecionadoId,
       identificador: identificadorLimpo,
       clientId: (form.clientId || identificadorLimpo.toLowerCase()).trim(),
       id_local: form.monitoradoPor !== 'Não associado' ? form.id_local : '',
@@ -401,6 +430,45 @@ function DispositivoFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6">
+          {!isEdicao && (
+            <div className="rounded-xl border border-[#17315F]/60 bg-[#070A15] p-4">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#C0C5C8]">
+                    PZEMs conectados
+                  </h3>
+                  <p className="mt-1 text-[11px] text-[#8994A5]">
+                    Selecione o PZEM para carregar os dados técnicos recebidos.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#17315F] px-2.5 py-1 text-[11px] text-[#9FC5FF]">
+                  {pzemsDisponiveis.length} disponíveis
+                </span>
+              </div>
+              <select
+                required
+                value={pzemSelecionadoId}
+                onChange={(event) => selecionarPzem(event.target.value)}
+                className={inputClass}
+              >
+                <option value="">Selecione um PZEM conectado...</option>
+                {pzemsDisponiveis.map((pzem) => (
+                  <option
+                    key={pzem.id_pzem || pzem.id_dispositivo_iot || pzem.id}
+                    value={pzem.id_pzem || pzem.id_dispositivo_iot || pzem.id}
+                  >
+                    {pzem.identificador || `PZEM ${pzem.id}`} · {pzem.macAddress || pzem.mac_address || 'MAC não informado'}
+                  </option>
+                ))}
+              </select>
+              {pzemsDisponiveis.length === 0 && (
+                <p className="mt-2 text-[11px] text-amber-400">
+                  Nenhum PZEM conectado foi encontrado.
+                </p>
+              )}
+            </div>
+          )}
+
           <div>
             <h3 className="text-sm font-semibold text-[#C0C5C8] mb-3">Identificação</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -422,8 +490,8 @@ function DispositivoFormModal({
                   required
                   placeholder="ESP32-005"
                   value={form.id}
-                  onChange={(e) => handleChange('id', e.target.value)}
-                  className={inputClass}
+                  readOnly
+                  className={campoTecnicoClass}
                 />
               </div>
               <div>
@@ -431,8 +499,8 @@ function DispositivoFormModal({
                 <input
                   type="text"
                   value={form.modelo}
-                  onChange={(e) => handleChange('modelo', e.target.value)}
-                  className={inputClass}
+                  readOnly
+                  className={campoTecnicoClass}
                 />
               </div>
               <div>
