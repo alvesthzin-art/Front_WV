@@ -24,6 +24,8 @@ function setVinculoSalvo(idDispositivo, idsVinculo) {
     id_equipamento: idsVinculo.id_equipamento ? Number(idsVinculo.id_equipamento) : null,
     id_setor: idsVinculo.id_setor ? Number(idsVinculo.id_setor) : null,
     id_local: idsVinculo.id_local ? Number(idsVinculo.id_local) : null,
+    id_ponto_medicao: idsVinculo.id_ponto_medicao ? Number(idsVinculo.id_ponto_medicao) : null,
+    id_pzem: idsVinculo.id_pzem ? Number(idsVinculo.id_pzem) : null,
   };
   localStorage.setItem(VINCULOS_KEY, JSON.stringify(atual));
 }
@@ -96,6 +98,7 @@ function normalizarDispositivoApi(raw) {
     local: raw.nome_local || '',
     setor: raw.nome_setor || '',
     equipamento: raw.nome_equipamento || '',
+    id_pzem: raw.id_pzem || null,
     ssid: raw.ssid || raw.ssid_wifi || 'WattVisionWiFi',
     ipEstatico: raw.ip || raw.ip_estatico || raw.ipEstatico || '',
     broker: raw.broker || raw.broker_mqtt || 'broker.hivemq.com',
@@ -132,9 +135,8 @@ function Conectividade() {
   const [dispositivoEditando, setDispositivoEditando] = useState(null);
   const [dispositivoDetalhes, setDispositivoDetalhes] = useState(null);
 
-  // Resolve a hierarquia (Equipamento -> Setor -> Local) sempre a partir do banco atual
   const resolverHierarquiaAtual = useCallback(
-    (raw, listaPontos, listaLocais, listaSetores, listaEquipamentos) => {
+    (raw, listaPontos, listaPzems, listaLocais, listaSetores, listaEquipamentos) => {
       const idNum =
         Number(raw.id_dispositivo_iot) ||
         (!Number.isNaN(Number(raw.id)) ? Number(raw.id) : null);
@@ -149,7 +151,23 @@ function Conectividade() {
 
       const vinculoCache = idNum ? getVinculosSalvos()[String(idNum)] || {} : {};
 
-      // Prioriza o vínculo vindo diretamente do banco (raw ou tbl_ponto_medicao)
+      const idPontoEfetivo =
+        pontoBanco?.id_ponto_medicao ||
+        pontoBanco?.id ||
+        vinculoCache.id_ponto_medicao ||
+        null;
+
+      const pzemBanco = idPontoEfetivo
+        ? listaPzems.find(
+            (pz) =>
+              Number(pz.id_ponto_medicao) === Number(idPontoEfetivo) &&
+              (pz.status === 'Ativo' || !pz.status)
+          ) ||
+          listaPzems.find(
+            (pz) => Number(pz.id_ponto_medicao) === Number(idPontoEfetivo)
+          )
+        : null;
+
       const temVinculoBanco = Boolean(
         raw.id_equipamento ||
           raw.id_setor ||
@@ -169,7 +187,6 @@ function Conectividade() {
           )
         : null;
 
-      // Se houver equipamento, o setor atual é obrigatoriamente o id_setor atualizado desse equipamento
       const idSetorAtual = idEquipamento
         ? (equipAtual?.id_setor ?? raw.id_setor ?? pontoBanco?.id_setor ?? null)
         : temVinculoBanco
@@ -182,7 +199,6 @@ function Conectividade() {
           )
         : null;
 
-      // Se houver setor, o local atual é obrigatoriamente o id_local atualizado desse setor
       const idLocalAtual = idSetorAtual
         ? (setorAtual?.id_local ??
             equipAtual?.id_local ??
@@ -229,6 +245,12 @@ function Conectividade() {
         nome_setor: nomeSetorAtual,
         id_local: idLocalAtual ? Number(idLocalAtual) : null,
         nome_local: nomeLocalAtual,
+        id_pzem:
+          pzemBanco?.id_pzem ||
+          pzemBanco?.id ||
+          vinculoCache.id_pzem ||
+          raw.id_pzem ||
+          null,
       });
     },
     []
@@ -241,14 +263,15 @@ function Conectividade() {
         const [
           resDispositivos,
           resPontos,
+          resPzems,
           resLocais,
           resSetores,
           resEquipamentos,
           resAlertas,
-          resPzems,
         ] = await Promise.all([
           api.get('/dispositivos-iot'),
           api.get('/pontos-medicao').catch(() => ({ data: [] })),
+          api.get('/pzems').catch(() => api.get('/pzem')).catch(() => ({ data: [] })),
           api.get('/locais').catch(() => ({ data: [] })),
           api.get('/setores').catch(() => ({ data: [] })),
           api.get('/equipamentos').catch(() => ({ data: [] })),
@@ -261,11 +284,12 @@ function Conectividade() {
 
         const listaDispositivos = extrair(resDispositivos);
         const listaPontos = extrair(resPontos);
+        const listaPzems = extrair(resPzems);
         const listaLocais = extrair(resLocais);
         const listaSetores = extrair(resSetores);
         const listaEquipamentos = extrair(resEquipamentos);
-        const listaPzems = extrair(resPzems);
 
+        setPzems(listaPzems);
         setLocais(listaLocais);
         setSetores(listaSetores);
         setEquipamentos(listaEquipamentos);
@@ -274,6 +298,7 @@ function Conectividade() {
           resolverHierarquiaAtual(
             raw,
             listaPontos,
+            listaPzems,
             listaLocais,
             listaSetores,
             listaEquipamentos
@@ -362,14 +387,21 @@ function Conectividade() {
   const buscarDispositivoPorId = async (idBanco) => {
     if (!idBanco) return null;
     try {
-      const [resDisp, resPontos, resLocais, resSetores, resEquipamentos] =
-        await Promise.all([
-          api.get(`/dispositivos-iot/${idBanco}`),
-          api.get('/pontos-medicao').catch(() => ({ data: [] })),
-          api.get('/locais').catch(() => ({ data: [] })),
-          api.get('/setores').catch(() => ({ data: [] })),
-          api.get('/equipamentos').catch(() => ({ data: [] })),
-        ]);
+      const [
+        resDisp,
+        resPontos,
+        resPzems,
+        resLocais,
+        resSetores,
+        resEquipamentos,
+      ] = await Promise.all([
+        api.get(`/dispositivos-iot/${idBanco}`),
+        api.get('/pontos-medicao').catch(() => ({ data: [] })),
+        api.get('/pzems').catch(() => api.get('/pzem')).catch(() => ({ data: [] })),
+        api.get('/locais').catch(() => ({ data: [] })),
+        api.get('/setores').catch(() => ({ data: [] })),
+        api.get('/equipamentos').catch(() => ({ data: [] })),
+      ]);
 
       const extrair = (res) =>
         Array.isArray(res.data) ? res.data : res.data?.dados || [];
@@ -378,10 +410,12 @@ function Conectividade() {
       const item = Array.isArray(bruto) ? bruto[0] : bruto;
 
       const listaPontos = extrair(resPontos);
+      const listaPzems = extrair(resPzems);
       const listaLocais = extrair(resLocais);
       const listaSetores = extrair(resSetores);
       const listaEquipamentos = extrair(resEquipamentos);
 
+      setPzems(listaPzems);
       setLocais(listaLocais);
       setSetores(listaSetores);
       setEquipamentos(listaEquipamentos);
@@ -390,6 +424,7 @@ function Conectividade() {
         ? resolverHierarquiaAtual(
             item,
             listaPontos,
+            listaPzems,
             listaLocais,
             listaSetores,
             listaEquipamentos
@@ -416,8 +451,6 @@ function Conectividade() {
     if (atualizado) setDispositivoEditando(atualizado);
   };
 
-  // Na edição: atualiza SOMENTE os parâmetros de conectividade/hardware
-  // No cadastro: cria o dispositivo e o vínculo inicial
   const handleSalvarDispositivo = async (dadosForm) => {
     const idBanco =
       dadosForm.id_dispositivo_iot || dispositivoEditando?.id_dispositivo_iot;
@@ -531,11 +564,119 @@ function Conectividade() {
         }
 
         if (idFinal && temVinculo) {
+          // Respeita a constraint chk_pm_escopo: apenas UM escopo preenchido
+          const payloadPonto = {
+            nome: `Ponto ${payloadConectividade.nome}`,
+            descricao: `Medição via ${identificador}`,
+            data_instalacao: hojeIso,
+            status: 'Ativo',
+            id_local: monitoradoPor === 'Local' ? idLocalForm : null,
+            id_setor: monitoradoPor === 'Setor' ? idSetorForm : null,
+            id_equipamento: monitoradoPor === 'Equipamento' ? idEquipForm : null,
+            id_dispositivo_iot: Number(idFinal),
+          };
+
+          let idPontoCriado = null;
+          try {
+            const resPonto = await api.post('/pontos-medicao', payloadPonto);
+            const retPonto = resPonto.data?.dados ?? resPonto.data;
+            idPontoCriado =
+              retPonto?.id_ponto_medicao ||
+              retPonto?.id ||
+              retPonto?.insertId ||
+              null;
+          } catch (errPonto) {
+            console.error(
+              'Erro ao cadastrar Ponto de Medição (POST /pontos-medicao):',
+              errPonto.response?.status,
+              errPonto.response?.data || errPonto.message
+            );
+          }
+
+          if (!idPontoCriado) {
+            const resPontosLista = await api
+              .get('/pontos-medicao')
+              .catch(() => ({ data: [] }));
+            const listaPts = Array.isArray(resPontosLista.data)
+              ? resPontosLista.data
+              : resPontosLista.data?.dados || [];
+            const pontoCriado = listaPts.find(
+              (p) => Number(p.id_dispositivo_iot) === Number(idFinal)
+            );
+            if (pontoCriado) {
+              idPontoCriado = pontoCriado.id_ponto_medicao || pontoCriado.id;
+            }
+          }
+
+          const idPzemInformado = dadosForm.id_pzem
+            ? Number(dadosForm.id_pzem)
+            : null;
+          let idPzemFinal = idPzemInformado;
+
+          if (idPontoCriado) {
+            try {
+              if (idPzemInformado) {
+                await api
+                  .put(`/pzems/${idPzemInformado}`, {
+                    id_ponto_medicao: Number(idPontoCriado),
+                    status: 'Ativo',
+                  })
+                  .catch(() =>
+                    api.patch(`/pzems/${idPzemInformado}`, {
+                      id_ponto_medicao: Number(idPontoCriado),
+                      status: 'Ativo',
+                    })
+                  );
+              } else {
+                const payloadPzem = {
+                  id_ponto_medicao: Number(idPontoCriado),
+                  numero_serie:
+                    (dadosForm.numeroSeriePzem || dadosForm.numero_serie_pzem || '').trim() ||
+                    `PZEM-${idPontoCriado}-${Date.now().toString().slice(-4)}`,
+                  modelo: 'PZEM-004T',
+                  versao: 'v3.0',
+                  data_instalacao: hojeIso,
+                  status: 'Ativo',
+                };
+
+                const resPzem = await api
+                  .post('/pzems', payloadPzem)
+                  .catch((err) => {
+                    if (err.response?.status === 404) {
+                      return api.post('/pzem', payloadPzem);
+                    }
+                    throw err;
+                  });
+
+                const retPzem = resPzem.data?.dados ?? resPzem.data;
+                idPzemFinal =
+                  retPzem?.id_pzem || retPzem?.id || retPzem?.insertId || null;
+              }
+            } catch (errPzem) {
+              console.error(
+                'Erro ao salvar PZEM no banco (POST /pzems):',
+                errPzem.response?.status,
+                errPzem.response?.data || errPzem.message
+              );
+              alert(
+                `Dispositivo salvo, mas houve erro ao cadastrar o PZEM: ${
+                  errPzem.response?.data?.mensagem || errPzem.message
+                }`
+              );
+            }
+          } else {
+            console.warn(
+              'PZEM não foi cadastrado porque o Ponto de Medição não retornou um ID.'
+            );
+          }
+
           setVinculoSalvo(idFinal, {
             monitoradoPor,
-            id_local: dadosForm.id_local,
-            id_setor: dadosForm.id_setor,
-            id_equipamento: dadosForm.id_equipamento,
+            id_local: payloadPonto.id_local,
+            id_setor: payloadPonto.id_setor,
+            id_equipamento: payloadPonto.id_equipamento,
+            id_ponto_medicao: idPontoCriado,
+            id_pzem: idPzemFinal,
           });
 
           await criarPontoSeNecessario(idFinal).catch(() => {});

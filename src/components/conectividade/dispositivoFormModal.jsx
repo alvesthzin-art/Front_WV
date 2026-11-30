@@ -45,7 +45,7 @@ function DispositivoFormModal({
   const estadoInicial = {
     nome: '',
     id: '',
-    modelo: '',
+    modelo: 'ESP32-DevKitC',
     numeroSerie: '',
     macAddress: '',
     firmware: 'v1.0.0',
@@ -57,6 +57,7 @@ function DispositivoFormModal({
     setor: '',
     id_equipamento: '',
     equipamento: '',
+    id_pzem: '',
     ssid: '',
     ipEstatico: '',
     broker: 'broker.hivemq.com',
@@ -135,6 +136,7 @@ function DispositivoFormModal({
           dispositivoParaEditar.id_identificador ||
           dispositivoParaEditar.id ||
           '',
+        modelo: dispositivoParaEditar.modelo || 'ESP32-DevKitC',
         numeroSerie:
           dispositivoParaEditar.numeroSerie ||
           dispositivoParaEditar.numero_serie ||
@@ -207,6 +209,7 @@ function DispositivoFormModal({
               dispositivoParaEditar.equipamento ||
               ''
             : '',
+        id_pzem: dispositivoParaEditar.id_pzem || '',
       });
     } else {
       setPzemSelecionadoId('');
@@ -215,9 +218,6 @@ function DispositivoFormModal({
         dataInstalacao: new Date().toISOString().split('T')[0],
       });
     }
-    // Os catálogos são atualizados periodicamente pela tela pai. Eles não
-    // podem fazer o formulário ser reinicializado enquanto o usuário digita.
-    // A inicialização deve acontecer somente ao abrir/trocar o dispositivo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispositivoParaEditar, isOpen]);
 
@@ -263,6 +263,7 @@ function DispositivoFormModal({
             setor: '',
             id_equipamento: '',
             equipamento: '',
+            id_pzem: '',
           }
         : novoTipo === 'Local'
           ? {
@@ -378,20 +379,30 @@ function DispositivoFormModal({
       pzemSelecionadoId,
       identificador: identificadorLimpo,
       clientId: (form.clientId || identificadorLimpo.toLowerCase()).trim(),
-      id_local: form.monitoradoPor !== 'Não associado' ? form.id_local : '',
+      // Isola apenas o escopo escolhido (regra chk_pm_escopo no banco)
+      id_local:
+        form.monitoradoPor === 'Local' && form.id_local
+          ? Number(form.id_local)
+          : null,
       local: form.monitoradoPor !== 'Não associado' ? form.local : '',
       id_setor:
-        form.monitoradoPor === 'Setor' || form.monitoradoPor === 'Equipamento'
-          ? form.id_setor
-          : '',
+        form.monitoradoPor === 'Setor' && form.id_setor
+          ? Number(form.id_setor)
+          : null,
       setor:
         form.monitoradoPor === 'Setor' || form.monitoradoPor === 'Equipamento'
           ? form.setor
           : '',
       id_equipamento:
-        form.monitoradoPor === 'Equipamento' ? form.id_equipamento : '',
+        form.monitoradoPor === 'Equipamento' && form.id_equipamento
+          ? Number(form.id_equipamento)
+          : null,
       equipamento:
         form.monitoradoPor === 'Equipamento' ? form.equipamento : '',
+      id_pzem:
+        form.monitoradoPor !== 'Não associado' && form.id_pzem
+          ? Number(form.id_pzem)
+          : null,
     };
 
     onSalvar(dadosNormalizados);
@@ -645,6 +656,40 @@ function DispositivoFormModal({
                         );
                       })}
                     </select>
+                  </div>
+                )}
+
+                {!isEdicao && (
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>
+                      Sensor PZEM (ID que está enviando dados)
+                    </label>
+                    {pzems.length > 0 ? (
+                      <select
+                        value={form.id_pzem}
+                        onChange={(e) => handleChange('id_pzem', e.target.value)}
+                        className={inputClass}
+                      >
+                        <option value="">Criar novo PZEM automaticamente</option>
+                        {pzems.map((pz) => {
+                          const idPz = pz.id_pzem || pz.id;
+                          return (
+                            <option key={idPz} value={idPz}>
+                              PZEM #{idPz} — {pz.numero_serie || 'Sem série'}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    ) : (
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Ex: 1 (deixe vazio para criar automático)"
+                        value={form.id_pzem}
+                        onChange={(e) => handleChange('id_pzem', e.target.value)}
+                        className={inputClass}
+                      />
+                    )}
                   </div>
                 )}
               </div>

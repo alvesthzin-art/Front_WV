@@ -11,6 +11,8 @@ import PontosMedicaoModal from '../components/medicoes/pontosMedicaoModal';
 import api from '../services/api';
 import { verificarMedicaoECriarAlarme } from '../services/alertaService';
 
+const VINCULOS_KEY = 'wattvision_vinculos_dispositivos';
+
 const HORAS_POR_PERIODO = {
   Hoje: 24,
   Ontem: 48,
@@ -24,6 +26,14 @@ const CONFIG_GRANDEZA = {
   Potência: { campo: 'potencia_ativa', unidade: 'W', label: 'potência ativa' },
   Energia: { campo: 'energia_acumulada', unidade: 'kWh', label: 'energia acumulada' },
 };
+
+function getVinculosSalvos() {
+  try {
+    return JSON.parse(localStorage.getItem(VINCULOS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
 
 function converterData(data) {
   if (!data) return null;
@@ -47,6 +57,7 @@ export default function Medicao() {
   const [equipamentos, setEquipamentos] = useState([]);
   const [pontosMedicao, setPontosMedicao] = useState([]);
   const [pzems, setPzems] = useState([]);
+  const [vinculosCache, setVinculosCache] = useState(() => getVinculosSalvos());
 
   const [filtros, setFiltros] = useState({
     id_local: '',
@@ -59,7 +70,7 @@ export default function Medicao() {
     grandeza: 'Tensão',
   });
 
-  // 1. Carrega estrutura hierárquica (Locais -> Setores -> Equipamentos -> Pontos)
+  // 1. Carrega estrutura hierárquica (Locais -> Setores -> Equipamentos -> Pontos -> PZEMs)
   useEffect(() => {
     let ativo = true;
 
@@ -80,70 +91,147 @@ export default function Medicao() {
       setEquipamentos(extrairLista(resEquipamentos));
       setPontosMedicao(extrairLista(resPontos));
       setPzems(extrairLista(resPzems));
+      setVinculosCache(getVinculosSalvos());
     }
 
     carregarEstrutura();
+
+    const aoFocar = () => {
+      carregarEstrutura();
+    };
+    window.addEventListener('focus', aoFocar);
+
     return () => {
       ativo = false;
+      window.removeEventListener('focus', aoFocar);
     };
   }, []);
 
-  // 2. Resolve os sensores (id_pzem) correspondentes aos filtros selecionados
+  // 2. Monta lista unificada de sensores PZEM com sua hierarquia atual (Banco + fallback Conectividade)
+  const sensoresVinculados = useMemo(() => {
+    const mapa = new Map();
+
+    // 2.1. Sensores vindos da API (/pzems + /pontos-medicao)
+    pzems.forEach((pzem) => {
+      const idPzem = Number(pzem.id_pzem ?? pzem.id);
+      if (!idPzem) return;
+
+      const idPonto = Number(pzem.id_ponto_medicao);
+      const ponto =
+        pontosMedicao.find(
+          (item) => Number(item.id_ponto_medicao ?? item.id) === idPonto
+        ) || pzem;
+
+      const statusPontoAtivo = !ponto.status || ponto.status === 'Ativo';
+      const statusPzemAtivo = !pzem.status || pzem.status === 'Ativo';
+
+      const equip = equipamentos.find(
+        (e) => Number(e.id_equipamento ?? e.id) === Number(ponto.id_equipamento)
+      );
+      const idSetorEfetivo = ponto.id_setor ?? equip?.id_setor ?? null;
+      const setor = setores.find(
+        (s) => Number(s.id_setor ?? s.id) === Number(idSetorEfetivo)
+      );
+      const idLocalEfetivo =
+        ponto.id_local ?? equip?.id_local ?? setor?.id_local ?? null;
+
+      const temVinculo = Boolean(
+        ponto.id_equipamento || idSetorEfetivo || idLocalEfetivo
+      );
+
+      mapa.set(idPzem, {
+        id_pzem: idPzem,
+        ativo: statusPontoAtivo && statusPzemAtivo && temVinculo,
+        id_equipamento: ponto.id_equipamento ? Number(ponto.id_equipamento) : null,
+        id_setor: idSetorEfetivo ? Number(idSetorEfetivo) : null,
+        id_local: idLocalEfetivo ? Number(idLocalEfetivo) : null,
+      });
+    });
+
+    // 2.2. Complementa com vínculos criados na tela Conectividade (caso /pzems ainda não tenha atualizado)
+    Object.values(vinculosCache).forEach((v) => {
+      const idPzem = Number(v.id_pzem);
+      if (!idPzem) return;
+
+      const equip = v.id_equipamento
+        ? equipamentos.find(
+            (e) => Number(e.id_equipamento ?? e.id) === Number(v.id_equipamento)
+          )
+        : null;
+      const idSetorEfetivo = v.id_setor ?? equip?.id_setor ?? null;
+      const setor = idSetorEfetivo
+        ? setores.find(
+            (s) => Number(s.id_setor ?? s.id) === Number(idSetorEfetivo)
+          )
+        : null;
+      const idLocalEfetivo =
+        v.id_local ?? equip?.id_local ?? setor?.id_local ?? null;
+
+      const temVinculo = Boolean(
+        v.id_equipamento || idSetorEfetivo || idLocalEfetivo
+      );
+
+      if (temVinculo) {
+        mapa.set(idPzem, {
+          id_pzem: idPzem,
+          ativo: true,
+          id_equipamento: v.id_equipamento ? Number(v.id_equipamento) : null,
+          id_setor: idSetorEfetivo ? Number(idSetorEfetivo) : null,
+          id_local: idLocalEfetivo ? Number(idLocalEfetivo) : null,
+        });
+      }
+    });
+
+    return Array.from(mapa.values());
+  }, [pzems, pontosMedicao, equipamentos, setores, vinculosCache]);
+
+  // 3. Resolve os sensores (id_pzem) correspondentes aos filtros selecionados
   const idsPzemFiltrados = useMemo(() => {
     const temFiltro =
       Boolean(filtros.id_local) ||
       Boolean(filtros.id_setor) ||
       Boolean(filtros.id_equipamento);
 
+    const ativos = sensoresVinculados.filter((s) => s.ativo);
+
     if (!temFiltro) {
-      const todos = pzems.map((p) => Number(p.id)).filter(Boolean);
-      return [...new Set(todos)];
+      return [...new Set(ativos.map((s) => s.id_pzem))];
     }
 
-    const pzemsFiltrados = pzems.filter((pzem) => {
-      const ponto = pontosMedicao.find((item) => Number(item.id) === Number(pzem.id_ponto_medicao)) || pzem;
-      const equip = equipamentos.find(
-        (e) => Number(e.id_equipamento || e.id) === Number(ponto.id_equipamento)
-      );
-      const idSetorPonto = ponto.id_setor ?? equip?.id_setor ?? null;
-      const setor = setores.find(
-        (s) => Number(s.id_setor || s.id) === Number(idSetorPonto)
-      );
-      const idLocalPonto =
-        ponto.id_local ?? equip?.id_local ?? setor?.id_local ?? null;
-
+    const filtrados = ativos.filter((sensor) => {
       if (
         filtros.id_equipamento &&
-        String(ponto.id_equipamento) !== String(filtros.id_equipamento)
+        String(sensor.id_equipamento) !== String(filtros.id_equipamento)
       ) {
         return false;
       }
 
-      if (filtros.id_setor && String(idSetorPonto) !== String(filtros.id_setor)) {
+      if (
+        filtros.id_setor &&
+        String(sensor.id_setor) !== String(filtros.id_setor)
+      ) {
         return false;
       }
 
-      if (filtros.id_local && String(idLocalPonto) !== String(filtros.id_local)) {
+      if (
+        filtros.id_local &&
+        String(sensor.id_local) !== String(filtros.id_local)
+      ) {
         return false;
       }
 
       return true;
     });
 
-    return [
-      ...new Set(pzemsFiltrados.map((p) => Number(p.id)).filter(Boolean)),
-    ];
+    return [...new Set(filtrados.map((s) => s.id_pzem))];
   }, [
     filtros.id_local,
     filtros.id_setor,
     filtros.id_equipamento,
-    pontosMedicao,
-    pzems,
-    equipamentos,
-    setores,
+    sensoresVinculados,
   ]);
 
-  // 3. Busca série temporal das medições a cada 5s
+  // 4. Busca série temporal das medições a cada 5s
   useEffect(() => {
     let ativo = true;
 
@@ -218,7 +306,7 @@ export default function Medicao() {
     };
   }, [filtros.periodo, idsPzemFiltrados]);
 
-  // 4. Filtra janela exata para "Hoje" ou "Ontem"
+  // 5. Filtra janela exata para "Hoje" ou "Ontem"
   const dadosFiltradosPeriodo = useMemo(() => {
     if (!['Hoje', 'Ontem'].includes(filtros.periodo)) return dadosMedicoes;
 
@@ -235,7 +323,7 @@ export default function Medicao() {
     });
   }, [dadosMedicoes, filtros.periodo]);
 
-  // 5. Calcula métricas dos cards de acordo com a grandeza e período selecionados
+  // 6. Calcula métricas dos cards de acordo com a grandeza e período selecionados
   const metricas = useMemo(() => {
     const cfg = CONFIG_GRANDEZA[filtros.grandeza] || CONFIG_GRANDEZA.Tensão;
     const valores = dadosFiltradosPeriodo
@@ -264,7 +352,7 @@ export default function Medicao() {
     };
   }, [dadosFiltradosPeriodo, filtros.grandeza]);
 
-  // 6. Formata linhas da tabela de dados brutos
+  // 7. Formata linhas da tabela de dados brutos
   const dadosBrutos = useMemo(() => {
     return [...dadosFiltradosPeriodo]
       .reverse()
