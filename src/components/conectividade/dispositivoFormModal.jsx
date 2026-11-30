@@ -11,36 +11,16 @@ function DispositivoFormModal({
   setores = [],
   equipamentos = [],
   pzemsDisponiveis = [],
+  pzems = [],
   onSalvar,
 }) {
   const isEdicao = Boolean(dispositivoParaEditar);
   const hojeIso = new Date().toISOString().split('T')[0];
 
-  const opcoesLocais =
-    locais.length > 0
-      ? locais
-      : [
-          { id_local: 1, nome: 'Planta Industrial Osasco' },
-          { id_local: 2, nome: 'Planta Industrial Jandira' },
-          { id_local: 3, nome: 'Subestação Central' },
-        ];
-
-  const opcoesSetores =
-    setores.length > 0
-      ? setores
-      : [
-          { id_setor: 1, id_local: 1, nome: 'Elétrica' },
-          { id_setor: 2, id_local: 1, nome: 'HVAC' },
-          { id_setor: 3, id_local: 2, nome: 'Produção' },
-        ];
-
-  const opcoesEquipamentos =
-    equipamentos.length > 0
-      ? equipamentos
-      : [
-          { id_equipamento: 1, id_setor: 1, nome: 'Painel Elétrico PE-12' },
-          { id_equipamento: 2, id_setor: 2, nome: 'Compressor HVAC-03' },
-        ];
+  // Utiliza somente registros reais retornados pela API.
+  const opcoesLocais = locais;
+  const opcoesSetores = setores;
+  const opcoesEquipamentos = equipamentos;
 
   const estadoInicial = {
     nome: '',
@@ -69,9 +49,12 @@ function DispositivoFormModal({
 
   const [form, setForm] = useState(estadoInicial);
   const [pzemSelecionadoId, setPzemSelecionadoId] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [erroSalvar, setErroSalvar] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
+    setErroSalvar('');
 
     if (dispositivoParaEditar) {
       setPzemSelecionadoId('');
@@ -229,12 +212,14 @@ function DispositivoFormModal({
   const selecionarPzem = (id) => {
     setPzemSelecionadoId(id);
     const pzem = pzemsDisponiveis.find(
-      (item) => String(item.id_pzem || item.id_dispositivo_iot || item.id) === String(id)
+      (item) => String(item.mac_address || item.macAddress || item.identificador) === String(id)
     );
     if (!pzem) return;
 
     setForm((prev) => ({
       ...prev,
+      // ID informado pelo firmware, distinto da chave primária do banco.
+      id_pzem_transmitido: pzem.id_pzem || null,
       id_dispositivo_iot: pzem.id_dispositivo_iot || '',
       id: pzem.identificador || pzem.codigo_identificacao || pzem.id || '',
       modelo: pzem.modelo || '',
@@ -251,7 +236,7 @@ function DispositivoFormModal({
   };
 
   const handleChangeTipoAssociacao = (novoTipo) => {
-    if (isEdicao) return;
+    // Permite alterar a associação também na edição.
     setForm((prev) => ({
       ...prev,
       monitoradoPor: novoTipo,
@@ -370,13 +355,17 @@ function DispositivoFormModal({
       )
     : opcoesEquipamentos;
 
-  const handleSubmit = (e) => {
+  // Aguarda a operação de salvamento antes de fechar o formulário.
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (salvando) return;
+    setErroSalvar('');
+    setSalvando(true);
 
-    const identificadorLimpo = (form.id || '').trim();
+    const identificadorLimpo = String(form.id || '').trim();
     const dadosNormalizados = {
       ...form,
-      pzemSelecionadoId,
+      pzemSelecionadoId: form.id_pzem_transmitido ? String(form.id_pzem_transmitido) : pzemSelecionadoId,
       identificador: identificadorLimpo,
       clientId: (form.clientId || identificadorLimpo.toLowerCase()).trim(),
       // Isola apenas o escopo escolhido (regra chk_pm_escopo no banco)
@@ -400,21 +389,26 @@ function DispositivoFormModal({
       equipamento:
         form.monitoradoPor === 'Equipamento' ? form.equipamento : '',
       id_pzem:
-        form.monitoradoPor !== 'Não associado' && form.id_pzem
+        form.id_pzem
           ? Number(form.id_pzem)
           : null,
     };
 
-    onSalvar(dadosNormalizados);
-    onClose();
+    try {
+      const resultado = await onSalvar(dadosNormalizados);
+      if (resultado !== false) onClose();
+    } catch (erro) {
+      console.error("Erro ao salvar dispositivo:", erro);
+      setErroSalvar(erro?.response?.data?.mensagem || erro.message || "Erro ao salvar dispositivo.");
+    } finally {
+      setSalvando(false);
+    }
   };
 
   const inputClass =
     'w-full px-3.5 py-2.5 rounded-xl bg-[#070A15] border border-[#17315F]/60 text-sm text-[#C0C5C8] placeholder-[#4A525B] focus:outline-none focus:border-[#2C57A8]';
   const campoTecnicoClass = `${inputClass} cursor-not-allowed opacity-70`;
-  const selectAssociacaoClass = `${inputClass} ${
-    isEdicao ? 'opacity-60 cursor-not-allowed bg-slate-900/50' : ''
-  }`;
+  const selectAssociacaoClass = inputClass;
   const labelClass = 'block text-xs font-medium text-[#C0C5C8] mb-1.5';
 
   return (
@@ -465,8 +459,8 @@ function DispositivoFormModal({
                 <option value="">Selecione um PZEM conectado...</option>
                 {pzemsDisponiveis.map((pzem) => (
                   <option
-                    key={pzem.id_pzem || pzem.id_dispositivo_iot || pzem.id}
-                    value={pzem.id_pzem || pzem.id_dispositivo_iot || pzem.id}
+                    key={pzem.mac_address || pzem.macAddress || pzem.identificador}
+                    value={pzem.mac_address || pzem.macAddress || pzem.identificador}
                   >
                     {pzem.identificador || `PZEM ${pzem.id}`} · {pzem.macAddress || pzem.mac_address || 'MAC não informado'}
                   </option>
@@ -563,19 +557,15 @@ function DispositivoFormModal({
             </h3>
             <label className={labelClass}>Monitorado por</label>
             <div
-              className={`grid grid-cols-2 sm:grid-cols-4 gap-2 p-1 rounded-xl bg-[#070A15] border border-[#17315F]/50 ${
-                isEdicao ? 'opacity-60' : ''
-              }`}
+              className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1 rounded-xl bg-[#070A15] border border-[#17315F]/50"
             >
               {TIPOS_ASSOCIACAO.map((tipo) => (
                 <button
                   key={tipo}
                   type="button"
-                  disabled={isEdicao}
+
                   onClick={() => handleChangeTipoAssociacao(tipo)}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
-                    isEdicao ? 'cursor-not-allowed' : 'cursor-pointer'
-                  } ${
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     form.monitoradoPor === tipo
                       ? 'bg-[#2C57A8] text-white'
                       : 'text-[#9ca1a6] hover:text-white'
@@ -592,7 +582,7 @@ function DispositivoFormModal({
                   <label className={labelClass}>Local *</label>
                   <select
                     required
-                    disabled={isEdicao}
+
                     value={form.local}
                     onChange={(e) => handleSelecionarLocal(e.target.value)}
                     className={selectAssociacaoClass}
@@ -615,7 +605,7 @@ function DispositivoFormModal({
                     <label className={labelClass}>Setor *</label>
                     <select
                       required
-                      disabled={isEdicao}
+
                       value={form.setor}
                       onChange={(e) => handleSelecionarSetor(e.target.value)}
                       className={selectAssociacaoClass}
@@ -638,7 +628,7 @@ function DispositivoFormModal({
                     <label className={labelClass}>Equipamento *</label>
                     <select
                       required
-                      disabled={isEdicao}
+
                       value={form.equipamento}
                       onChange={(e) => handleSelecionarEquipamento(e.target.value)}
                       className={selectAssociacaoClass}
@@ -695,11 +685,6 @@ function DispositivoFormModal({
               </div>
             )}
 
-            {isEdicao && (
-              <p className="text-[11px] text-[#9ca1a6] mt-2">
-                Gerenciado na tela Operacional
-              </p>
-            )}
             <p className="text-[11px] text-[#4A525B] mt-1">
               Cada dispositivo representa um único ponto de medição direto
             </p>
@@ -779,8 +764,8 @@ function DispositivoFormModal({
               <label className={labelClass}>Intervalo de transmissão</label>
               <select
                 value={form.intervalo}
-                disabled
-                className={campoTecnicoClass}
+                onChange={(e) => handleChange('intervalo', e.target.value)}
+                className={inputClass}
               >
                 <option value="5s">5 segundos</option>
                 <option value="10s">10 segundos</option>
@@ -790,6 +775,7 @@ function DispositivoFormModal({
             </div>
           </div>
 
+          {erroSalvar && <p role="alert" className="text-sm text-red-400">{erroSalvar}</p>}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#17315F]/40">
             <button
               type="button"
@@ -800,9 +786,10 @@ function DispositivoFormModal({
             </button>
             <button
               type="submit"
+              disabled={salvando}
               className="px-5 py-2 rounded-xl bg-[#2C57A8] hover:bg-[#3566C2] text-sm font-semibold text-white transition-colors cursor-pointer"
             >
-              {isEdicao ? 'Salvar alterações' : 'Cadastrar dispositivo'}
+              {salvando ? 'Salvando...' : isEdicao ? 'Salvar alterações' : 'Cadastrar dispositivo'}
             </button>
           </div>
         </form>

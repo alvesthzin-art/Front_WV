@@ -121,6 +121,8 @@ function Conectividade() {
   const [setores, setSetores] = useState([]);
   const [equipamentos, setEquipamentos] = useState([]);
   const [pzemsDisponiveis, setPzemsDisponiveis] = useState([]);
+  // Armazena os sensores PZEM cadastrados no banco.
+  const [pzems, setPzems] = useState([]);
   const [configuracaoGlobal, setConfiguracaoGlobal] = useState({
     offline: 5,
     instavel: 2,
@@ -143,10 +145,10 @@ function Conectividade() {
 
       const pontoBanco = idNum
         ? listaPontos.find(
-            (pm) =>
-              Number(pm.id_dispositivo_iot) === idNum &&
-              (pm.status === 'Ativo' || !pm.status)
-          ) || listaPontos.find((pm) => Number(pm.id_dispositivo_iot) === idNum)
+          (pm) =>
+            Number(pm.id_dispositivo_iot) === idNum &&
+            (pm.status === 'Ativo' || !pm.status)
+        ) || listaPontos.find((pm) => Number(pm.id_dispositivo_iot) === idNum)
         : null;
 
       const vinculoCache = idNum ? getVinculosSalvos()[String(idNum)] || {} : {};
@@ -159,22 +161,22 @@ function Conectividade() {
 
       const pzemBanco = idPontoEfetivo
         ? listaPzems.find(
-            (pz) =>
-              Number(pz.id_ponto_medicao) === Number(idPontoEfetivo) &&
-              (pz.status === 'Ativo' || !pz.status)
-          ) ||
-          listaPzems.find(
-            (pz) => Number(pz.id_ponto_medicao) === Number(idPontoEfetivo)
-          )
+          (pz) =>
+            Number(pz.id_ponto_medicao) === Number(idPontoEfetivo) &&
+            (pz.status === 'Ativo' || !pz.status)
+        ) ||
+        listaPzems.find(
+          (pz) => Number(pz.id_ponto_medicao) === Number(idPontoEfetivo)
+        )
         : null;
 
       const temVinculoBanco = Boolean(
         raw.id_equipamento ||
-          raw.id_setor ||
-          raw.id_local ||
-          pontoBanco?.id_equipamento ||
-          pontoBanco?.id_setor ||
-          pontoBanco?.id_local
+        raw.id_setor ||
+        raw.id_local ||
+        pontoBanco?.id_equipamento ||
+        pontoBanco?.id_setor ||
+        pontoBanco?.id_local
       );
 
       const idEquipamento = temVinculoBanco
@@ -183,8 +185,8 @@ function Conectividade() {
 
       const equipAtual = idEquipamento
         ? listaEquipamentos.find(
-            (eq) => Number(eq.id_equipamento || eq.id) === Number(idEquipamento)
-          )
+          (eq) => Number(eq.id_equipamento || eq.id) === Number(idEquipamento)
+        )
         : null;
 
       const idSetorAtual = idEquipamento
@@ -195,24 +197,24 @@ function Conectividade() {
 
       const setorAtual = idSetorAtual
         ? listaSetores.find(
-            (s) => Number(s.id_setor || s.id) === Number(idSetorAtual)
-          )
+          (s) => Number(s.id_setor || s.id) === Number(idSetorAtual)
+        )
         : null;
 
       const idLocalAtual = idSetorAtual
         ? (setorAtual?.id_local ??
-            equipAtual?.id_local ??
-            raw.id_local ??
-            pontoBanco?.id_local ??
-            null)
+          equipAtual?.id_local ??
+          raw.id_local ??
+          pontoBanco?.id_local ??
+          null)
         : temVinculoBanco
           ? (raw.id_local ?? pontoBanco?.id_local ?? null)
           : (vinculoCache.id_local ?? null);
 
       const localAtual = idLocalAtual
         ? listaLocais.find(
-            (l) => Number(l.id_local || l.id) === Number(idLocalAtual)
-          )
+          (l) => Number(l.id_local || l.id) === Number(idLocalAtual)
+        )
         : null;
 
       const nomeEquipamentoAtual =
@@ -245,6 +247,8 @@ function Conectividade() {
         nome_setor: nomeSetorAtual,
         id_local: idLocalAtual ? Number(idLocalAtual) : null,
         nome_local: nomeLocalAtual,
+        // Status confirmado pelo cadastro do sensor, sem utilizar o cache.
+        status_pzem: pontoBanco ? (pzemBanco?.status ?? null) : null,
         id_pzem:
           pzemBanco?.id_pzem ||
           pzemBanco?.id ||
@@ -268,6 +272,7 @@ function Conectividade() {
           resSetores,
           resEquipamentos,
           resAlertas,
+          resDetectados,
         ] = await Promise.all([
           api.get('/dispositivos-iot'),
           api.get('/pontos-medicao').catch(() => ({ data: [] })),
@@ -276,7 +281,8 @@ function Conectividade() {
           api.get('/setores').catch(() => ({ data: [] })),
           api.get('/equipamentos').catch(() => ({ data: [] })),
           api.get('/alertas').catch(() => ({ data: [] })),
-          api.get('/pzems').catch(() => ({ data: [] })),
+          // Consulta os dispositivos detectados via MQTT.
+          api.get('/dispositivos-iot/detectados'),
         ]);
 
         const extrair = (res) =>
@@ -305,32 +311,31 @@ function Conectividade() {
           )
         );
         setDispositivos(normalizados);
-        const pzemsConectados = listaPzems.map((pzem) => {
-          const ponto = listaPontos.find(
-            (item) => Number(item.id) === Number(pzem.id_ponto_medicao)
-          );
-          const dispositivo = normalizados.find(
-            (item) => Number(item.id_dispositivo_iot) === Number(ponto?.id_dispositivo_iot)
-          );
-          return {
-            ...dispositivo,
-            ...pzem,
-            id_pzem: pzem.id,
-            id_dispositivo_iot: dispositivo?.id_dispositivo_iot || ponto?.id_dispositivo_iot,
-            identificador: dispositivo?.identificador || pzem.identificador || '',
-            conectado:
-              dispositivo?.status === 'Online' ||
-              Number(dispositivo?.wifi) === 1 ||
-              Number(dispositivo?.mqtt) === 1,
-          };
-        }).filter((pzem) => pzem.conectado || listaPzems.length === 0);
-        setPzemsDisponiveis(pzemsConectados);
+        // Extrai os dispositivos detectados via MQTT,
+        // independentemente de estarem cadastrados no banco.
+        // Extrai os dispositivos detectados via MQTT.
+        const listaDetectados = extrair(resDetectados);
 
+        // Cria uma lista com os MACs já cadastrados no banco.
+        const macsCadastrados = new Set(
+          listaDispositivos.map((dispositivo) =>
+            String(dispositivo.mac_address || '').trim().toUpperCase()
+          )
+        );
+
+        // Disponibiliza somente dispositivos ainda não cadastrados.
+        setPzemsDisponiveis(
+          listaDetectados.filter((dispositivo) =>
+            !macsCadastrados.has(
+              String(dispositivo.mac_address || '').trim().toUpperCase()
+            )
+          )
+        );
         setDispositivoDetalhes((atual) =>
           atual
             ? normalizados.find(
-                (d) => d.id_dispositivo_iot === atual.id_dispositivo_iot
-              ) || atual
+              (d) => d.id_dispositivo_iot === atual.id_dispositivo_iot
+            ) || atual
             : null
         );
 
@@ -422,13 +427,13 @@ function Conectividade() {
 
       return item
         ? resolverHierarquiaAtual(
-            item,
-            listaPontos,
-            listaPzems,
-            listaLocais,
-            listaSetores,
-            listaEquipamentos
-          )
+          item,
+          listaPontos,
+          listaPzems,
+          listaLocais,
+          listaSetores,
+          listaEquipamentos
+        )
         : null;
     } catch (error) {
       console.error(`Erro ao buscar GET /dispositivos-iot/${idBanco}:`, error);
@@ -509,45 +514,131 @@ function Conectividade() {
       monitoradoPor !== 'Não associado' &&
       Boolean(dadosForm.id_local || dadosForm.id_setor || dadosForm.id_equipamento);
 
+    // Cria ou atualiza o ponto de medição do dispositivo.
     const criarPontoSeNecessario = async (idFinal) => {
-      if (!idFinal || !temVinculo) return;
 
-      const resPontos = await api.get('/pontos-medicao').catch(() => ({ data: [] }));
+      if (!idFinal || !temVinculo) return null;
+
+      // Consulta os pontos existentes no banco.
+      const resPontos = await api.get('/pontos-medicao');
+
       const listaPontos = Array.isArray(resPontos.data)
         ? resPontos.data
         : resPontos.data?.dados || [];
-      const pontoExistente = listaPontos.some(
-        (ponto) => Number(ponto.id_dispositivo_iot) === Number(idFinal)
-      );
-      if (pontoExistente) return;
 
-      await api.post('/pontos-medicao', {
+      // Verifica se o dispositivo já possui um ponto.
+      const pontoExistente = listaPontos.find(
+        (ponto) =>
+          Number(ponto.id_dispositivo_iot) === Number(idFinal)
+      );
+
+      // Prepara a associação selecionada pelo usuário.
+      const payloadPonto = {
         nome: `Ponto ${payloadConectividade.nome}`,
         descricao: `Medição via ${identificador}`,
-        data_instalacao: hojeIso,
+        data_instalacao: String(
+          pontoExistente?.data_instalacao || hojeIso
+        ).slice(0, 10),
         status: 'Ativo',
-        id_local:
-          monitoradoPor === 'Local' && dadosForm.id_local
-            ? Number(dadosForm.id_local)
-            : null,
-        id_setor:
-          monitoradoPor === 'Setor' && dadosForm.id_setor
-            ? Number(dadosForm.id_setor)
-            : null,
-        id_equipamento:
-          monitoradoPor === 'Equipamento' && dadosForm.id_equipamento
-            ? Number(dadosForm.id_equipamento)
-            : null,
+
+        id_local: monitoradoPor === 'Local'
+          ? Number(dadosForm.id_local)
+          : null,
+
+        id_setor: monitoradoPor === 'Setor'
+          ? Number(dadosForm.id_setor)
+          : null,
+
+        id_equipamento: monitoradoPor === 'Equipamento'
+          ? Number(dadosForm.id_equipamento)
+          : null,
+
         id_dispositivo_iot: Number(idFinal),
-      });
+      };
+
+      // Atualiza o ponto existente sem duplicar registros.
+      if (pontoExistente) {
+
+        const idPonto =
+          pontoExistente.id_ponto_medicao || pontoExistente.id;
+
+        await api.put(
+          `/pontos-medicao/${idPonto}`,
+          payloadPonto
+        );
+
+        return Number(idPonto);
+      }
+
+      // Cria um ponto caso ainda não exista.
+      const resposta = await api.post(
+        '/pontos-medicao',
+        payloadPonto
+      );
+
+      const retorno = resposta.data?.dados ?? resposta.data;
+
+      const idPonto =
+        retorno.id_ponto_medicao ||
+        retorno.id ||
+        retorno.insertId;
+
+      if (!idPonto) {
+        throw new Error('A API não retornou o ID do ponto criado.');
+      }
+
+      return Number(idPonto);
     };
 
     try {
       if (idBanco) {
-        await api.put(`/dispositivos-iot/${idBanco}`, payloadConectividade);
-        if (dadosForm.pzemSelecionadoId) {
-          await criarPontoSeNecessario(idBanco);
+
+        // Atualiza o dispositivo já cadastrado.
+        await api.put(
+          `/dispositivos-iot/${idBanco}`,
+          payloadConectividade
+        );
+
+        // Cria ou atualiza a associação do dispositivo.
+        if (temVinculo) {
+
+          const idPonto = await criarPontoSeNecessario(idBanco);
+
+          // Consulta os sensores cadastrados no banco.
+          const resPzems = await api.get('/pzems');
+
+          const listaPzems = Array.isArray(resPzems.data)
+            ? resPzems.data
+            : resPzems.data?.dados || [];
+
+          // Verifica se o ponto já possui um sensor vinculado.
+          const pzemExistente = listaPzems.find(
+            (pzem) =>
+              Number(pzem.id_ponto_medicao) === Number(idPonto)
+          );
+
+          // Cadastra o sensor somente se ainda não existir.
+          if (!pzemExistente) {
+
+            await api.post('/pzems', {
+
+              id_ponto_medicao: Number(idPonto),
+
+              // Identificador interno gerado a partir do ESP32.
+              numero_serie: `PZEM-${identificador}`,
+
+              modelo: 'PZEM-004T',
+              versao: '3.0',
+              data_instalacao: hojeIso,
+              status: 'Ativo'
+
+            });
+
+            console.log('[PZEM] Sensor cadastrado com sucesso.');
+
+          }
         }
+
       } else {
         const resPost = await api.post('/dispositivos-iot', payloadConectividade);
         const retorno = resPost.data?.dados ?? resPost.data;
@@ -570,9 +661,19 @@ function Conectividade() {
             descricao: `Medição via ${identificador}`,
             data_instalacao: hojeIso,
             status: 'Ativo',
-            id_local: monitoradoPor === 'Local' ? idLocalForm : null,
-            id_setor: monitoradoPor === 'Setor' ? idSetorForm : null,
-            id_equipamento: monitoradoPor === 'Equipamento' ? idEquipForm : null,
+            // Utiliza os IDs selecionados no formulário.
+            // Somente o escopo escolhido será preenchido.
+            id_local: monitoradoPor === 'Local'
+              ? Number(dadosForm.id_local)
+              : null,
+
+            id_setor: monitoradoPor === 'Setor'
+              ? Number(dadosForm.id_setor)
+              : null,
+
+            id_equipamento: monitoradoPor === 'Equipamento'
+              ? Number(dadosForm.id_equipamento)
+              : null,
             id_dispositivo_iot: Number(idFinal),
           };
 
@@ -659,8 +760,7 @@ function Conectividade() {
                 errPzem.response?.data || errPzem.message
               );
               alert(
-                `Dispositivo salvo, mas houve erro ao cadastrar o PZEM: ${
-                  errPzem.response?.data?.mensagem || errPzem.message
+                `Dispositivo salvo, mas houve erro ao cadastrar o PZEM: ${errPzem.response?.data?.mensagem || errPzem.message
                 }`
               );
             }
@@ -679,7 +779,7 @@ function Conectividade() {
             id_pzem: idPzemFinal,
           });
 
-          await criarPontoSeNecessario(idFinal).catch(() => {});
+          await criarPontoSeNecessario(idFinal).catch(() => { });
         }
       }
 
@@ -690,7 +790,8 @@ function Conectividade() {
       const msg =
         err.response?.data?.mensagem || 'Dados do dispositivo IoT inválidos.';
       console.error('Erro ao salvar dispositivo IoT:', err.response?.data || err);
-      alert(msg);
+      // Propaga o erro para o formulário exibir a mensagem.
+      throw err;
     }
   };
 
@@ -713,15 +814,15 @@ function Conectividade() {
       const atualizarItem = (item) =>
         item.id_dispositivo_iot === idBanco
           ? {
-              ...item,
-              status: novoStatus,
-              wifi: payload.wifi,
-              mqtt: payload.mqtt,
-              pontoAtivo:
-                payload.wifi === 1 ||
-                payload.mqtt === 1 ||
-                item.vinculoTipo !== 'NÃO ASSOCIADO',
-            }
+            ...item,
+            status: novoStatus,
+            wifi: payload.wifi,
+            mqtt: payload.mqtt,
+            pontoAtivo:
+              payload.wifi === 1 ||
+              payload.mqtt === 1 ||
+              item.vinculoTipo !== 'NÃO ASSOCIADO',
+          }
           : item;
 
       setDispositivos((prev) => prev.map(atualizarItem));
@@ -733,8 +834,35 @@ function Conectividade() {
       );
       alert(
         error.response?.data?.mensagem ||
-          'Não foi possível atualizar o status do dispositivo.'
+        'Não foi possível atualizar o status do dispositivo.'
       );
+    }
+  };
+
+  // Altera somente o status administrativo do PZEM associado.
+  const handleAlterarStatusPzem = async (dev, novoStatus) => {
+    const idPzem = Number(dev.id_pzem);
+    if (!Number.isSafeInteger(idPzem) || idPzem <= 0) return;
+    if (!['Ativo', 'Inativo'].includes(novoStatus)) return;
+
+    const acao = novoStatus === 'Inativo' ? 'desativar' : 'reativar';
+    if (!window.confirm(`Deseja ${acao} o PZEM de ${dev.nome}? O histórico será preservado.`)) return;
+
+    try {
+      const resposta = await api.patch(`/pzems/${idPzem}/status`, {
+        status: novoStatus,
+      });
+      const statusConfirmado = resposta.data?.dados?.status;
+      // Atualiza a interface com o status retornado pelo servidor.
+      const atualizarItem = (item) => Number(item.id_pzem) === idPzem
+        ? { ...item, status_pzem: statusConfirmado }
+        : item;
+      setDispositivos((prev) => prev.map(atualizarItem));
+      setDispositivoDetalhes((atual) => atual ? atualizarItem(atual) : null);
+      await carregarDadosConectividade(true);
+    } catch (error) {
+      console.error('Erro ao alterar status do PZEM:', error);
+      alert(error.response?.data?.mensagem || 'Não foi possível alterar o status do PZEM.');
     }
   };
 
@@ -765,7 +893,7 @@ function Conectividade() {
       );
       alert(
         error.response?.data?.mensagem ||
-          'Não foi possível excluir o dispositivo IoT.'
+        'Não foi possível excluir o dispositivo IoT.'
       );
     }
   };
@@ -791,7 +919,7 @@ function Conectividade() {
         alarme_reconectar: novaConfig.alarmeReconectar,
         registrar_historico: novaConfig.registrarHistorico,
       })
-      .catch(() => {});
+      .catch(() => { });
   };
 
   return (
@@ -829,6 +957,7 @@ function Conectividade() {
         onVerDetalhes={handleAbrirDetalhes}
         onEditar={handleAbrirEdicao}
         onAlterarStatus={handleAlterarStatusDispositivo}
+        onAlterarStatusPzem={handleAlterarStatusPzem}
         onExcluir={handleExcluirDispositivo}
       />
 
@@ -843,6 +972,7 @@ function Conectividade() {
         setores={setores}
         equipamentos={equipamentos}
         pzemsDisponiveis={pzemsDisponiveis}
+        pzems={pzems}
         onSalvar={handleSalvarDispositivo}
       />
 

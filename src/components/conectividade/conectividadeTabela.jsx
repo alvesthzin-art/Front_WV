@@ -58,6 +58,7 @@ function ConectividadeTabela({
   onVerDetalhes,
   onEditar,
   onAlterarStatus,
+  onAlterarStatusPzem,
   onExcluir,
 }) {
   const [abaAtiva, setAbaAtiva] = useState('status');
@@ -222,6 +223,12 @@ function ConectividadeTabela({
                             Ponto ativo
                           </span>
                         )}
+                        {/* Estado do sensor independente da comunicação do ESP32. */}
+                        {dev.status_pzem && (
+                          <div className={`mt-1 text-[11px] font-semibold ${dev.status_pzem === 'Ativo' ? 'text-[#2A8246]' : 'text-[#AFA183]'}`}>
+                            PZEM {dev.status_pzem.toLowerCase()}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-4 px-4 text-xs text-[#9ca1a6]">{dev.modelo}</td>
@@ -324,6 +331,21 @@ function ConectividadeTabela({
                               >
                                 <Power size={13} />
                                 {isOnline ? 'Marcar Offline' : 'Marcar Online'}
+                              </button>
+                            )}
+
+                            {/* Ação administrativa do sensor associado. */}
+                            {onAlterarStatusPzem && dev.id_pzem && ['Ativo', 'Inativo'].includes(dev.status_pzem) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuAbertoId(null);
+                                  onAlterarStatusPzem(dev, dev.status_pzem === 'Ativo' ? 'Inativo' : 'Ativo');
+                                }}
+                                className="w-full flex items-center gap-2 px-3.5 py-2 text-xs text-[#AFA183] hover:bg-[#17315F] transition-colors cursor-pointer"
+                              >
+                                <Power size={13} />
+                                {dev.status_pzem === 'Ativo' ? 'Desativar PZEM' : 'Reativar PZEM'}
                               </button>
                             )}
 
