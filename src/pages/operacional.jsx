@@ -7,7 +7,8 @@ import {
   ArrowLeft,
   Save,
   AlertCircle,
-  Clock
+  Clock,
+  Power
 } from 'lucide-react';
 import NovoOperacionalModal from '../components/operacional/NovoOperacionalModal';
 import api from '../services/api';
@@ -28,6 +29,8 @@ export default function Operacional({
   const [locais, setLocais] = useState([]);
 
   const [formEdicao, setFormEdicao] = useState({});
+  // Controla a solicitação de autorização de religamento.
+  const [religandoId, setReligandoId] = useState(null);
 
   // Carrega dados e relaciona Equipamentos com Setores e Locais do MySQL
   const carregarDadosOperacionais = async () => {
@@ -83,7 +86,19 @@ export default function Operacional({
         };
       });
 
-      setEquipamentos(equipamentosEnriquecidos);
+      // Consulta a elegibilidade de cada equipamento no backend.
+      const equipamentosComComando = await Promise.all(
+        equipamentosEnriquecidos.map(async eq => {
+          try {
+            const resposta = await api.get(`/comandos-equipamentos/${eq.id}/religamento`);
+            return { ...eq, podeReligar: resposta.data?.dados?.pode_religar === true };
+          } catch {
+            // Em caso de falha, não disponibiliza a autorização.
+            return { ...eq, podeReligar: false };
+          }
+        })
+      );
+      setEquipamentos(equipamentosComComando);
       setSetores(listaSetores);
       setLocais(listaLocais);
     } catch (error) {
@@ -263,6 +278,31 @@ export default function Operacional({
     } catch (error) {
       console.error("Erro ao cadastrar/atualizar no banco:", error.response?.data || error);
       alert('Erro ao salvar no back-end / banco de dados. Verifique os campos preenchidos.');
+    }
+  };
+
+  // Solicita autorização para acionamento local, sem energizar o GPIO.
+  const handleReligar = async (item, e) => {
+    e.stopPropagation();
+    if (!item.podeReligar || religandoId !== null) return;
+
+    // A inspeção deve ter sido realizada antes da confirmação.
+    if (!window.confirm(`Confirma que inspecionou "${item.nome}", corrigiu o problema e verificou as condições para acionamento local seguro?`)) return;
+
+    setReligandoId(item.id);
+    try {
+      const resposta = await api.post(`/comandos-equipamentos/${item.id}/religar`, {
+        inspecaoConfirmada: true
+      });
+      if (resposta.data?.sucesso !== true) {
+        throw new Error(resposta.data?.mensagem || 'Autorização não concedida.');
+      }
+      alert(resposta.data.mensagem);
+      await carregarDadosOperacionais();
+    } catch (error) {
+      alert(error.response?.data?.mensagem || error.message || 'Erro ao solicitar autorização.');
+    } finally {
+      setReligandoId(null);
     }
   };
 
@@ -643,6 +683,19 @@ export default function Operacional({
                         >
                           <Pencil size={15} />
                         </button>
+                        {/* Autoriza o religamento local após desligamento confirmado. */}
+                        {abaAtiva === 'Equipamentos' && item.podeReligar && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleReligar(item, e)}
+                            disabled={religandoId !== null}
+                            title="Solicitar autorização de religamento local"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                          >
+                            <Power size={14} />
+                            {religandoId === item.id ? 'Validando...' : 'Religar'}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

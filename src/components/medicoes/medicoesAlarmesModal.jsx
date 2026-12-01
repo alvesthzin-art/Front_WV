@@ -10,11 +10,12 @@ import {
   Trash2,
 } from 'lucide-react';
 
+// Unidades utilizadas nas medições do PZEM.
 const unidadesGrandeza = {
-  Potência: 'kW',
-  Tensão: 'V',
-  Corrente: 'A',
-  Energia: 'kWh',
+    Potência: 'W',
+    Tensão: 'V',
+    Corrente: 'A',
+    Energia: 'kWh',
 };
 
 function formatarData(data) {
@@ -35,8 +36,22 @@ const grandezaTela = { potencia: 'Potência', tensao: 'Tensão', corrente: 'Corr
 const severidadeApi = { 'Atenção': 'atencao', Crítico: 'critico', Meta: 'meta', Informativo: 'informativo' };
 const severidadeTela = { atencao: 'Atenção', critico: 'Crítico', meta: 'Meta', informativo: 'Informativo' };
 
+// Extrai os registros nos dois formatos utilizados pela API.
 function extrairDados(resposta) {
-  return Array.isArray(resposta?.data?.dados) ? resposta.data.dados : [];
+    const dados = resposta?.data;
+
+    // Quando a API retorna diretamente um array.
+    if (Array.isArray(dados)) {
+        return dados;
+    }
+
+    // Quando a API retorna um objeto contendo os registros.
+    if (Array.isArray(dados?.dados)) {
+        return dados.dados;
+    }
+
+    // Retorna uma lista vazia caso não existam registros.
+    return [];
 }
 
 function nomeEntidade(item, equipamentos, setores, locais) {

@@ -85,13 +85,34 @@ export async function listarAlarmes(signal) {
 
     return normalizarAlarme({
       ...item,
-      titulo: item.titulo || limite?.descricao || item.tipo_alerta,
+
+      titulo:
+        item.titulo ||
+        limite?.descricao ||
+        item.tipo_alerta,
+
       nome_equipamento:
-        item.nome_equipamento || equipamento?.nome || ponto?.nome_equipamento ||
+        item.nome_equipamento ||
+        equipamento?.nome ||
+        ponto?.nome_equipamento ||
         dispositivo?.identificador,
-      local: item.local || local?.nome || setor?.nome_local,
+
+      local:
+        item.local ||
+        local?.nome ||
+        setor?.nome_local,
+
       id_limite: item.id_limite ?? limite?.id,
       descricao_limite: limite?.descricao,
+
+      // Identifica exclusivamente o equipamento vinculado ao limite.
+      id_equipamento: limite?.id_equipamento ?? null,
+
+      // Informa se o limite está ativo.
+      limite_ativo: Number(limite?.ativa) === 1,
+
+      // Informa a severidade atual do limite.
+      severidade_limite: limite?.severidade ?? null,
     });
   });
 }
@@ -114,4 +135,38 @@ export async function reconhecerAlarme(id) {
     if (!Number.isSafeInteger(usuario) || usuario <= 0) throw new Error('Usuário inválido.');
   }
   await api.patch(`/alertas/${encodeURIComponent(id)}/reconhecer`, usuario ? { id_usuario: usuario } : {}, config);
+}
+
+
+// ==========================================
+// SOLICITAR DESLIGAMENTO REMOTO
+// ==========================================
+export async function desligarEquipamento(idEquipamento) {
+
+  // Valida o identificador do equipamento.
+  const id = Number(idEquipamento);
+
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error('Equipamento inválido.');
+  }
+
+  // Envia a solicitação autenticada ao backend.
+  const resposta = await api.post(
+    `/comandos-equipamentos/${id}/desligar`,
+    {},
+    credenciais()
+  );
+
+  // Retorna os dados da solicitação.
+  return resposta.data;
+}
+
+// Consulta a disponibilidade dos comandos do equipamento.
+export async function consultarComandoEquipamento(idEquipamento) {
+
+    const resposta = await api.get(
+        `/comandos-equipamentos/${idEquipamento}/religamento`
+    );
+
+    return resposta.data.dados;
 }

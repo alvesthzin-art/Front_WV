@@ -7,12 +7,22 @@ import {
   ChevronRight,
   MoreVertical,
   MapPin,
+  Power,
 } from 'lucide-react';
 
-function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento }) {
+function AlarmesTabela({
+  alertas,
+  loading,
+  erro,
+  onReconhecer,
+  onVerEquipamento,
+  onDesligar
+}) {
   const LIMITE_POR_PAGINA = 10;
 
   const [activeTab, setActiveTab] = useState('ativos');
+  // Controla o envio da solicitação de desligamento.
+  const [desligandoId, setDesligandoId] = useState(null);
   const [subFiltroHistorico, setSubFiltroHistorico] = useState('Hoje');
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroSeveridade, setFiltroSeveridade] = useState('Todos');
@@ -68,8 +78,8 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
   const isAlarmeReconhecido = (item) =>
     Boolean(
       item?.reconhecido ||
-        item?.status === 'Reconhecido' ||
-        item?.id_usuario_reconhecimento
+      item?.status === 'Reconhecido' ||
+      item?.id_usuario_reconhecimento
     );
 
   const obterDataAlarme = (item) => {
@@ -162,6 +172,53 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
     }
   };
 
+  // ==========================================
+  // DESLIGAR EQUIPAMENTO
+  // ==========================================
+
+  const podeDesligar = (item) => {
+
+    // Verifica as condições preliminares de desligamento.
+    return (
+      item.status === 'Ativo' &&
+      !isAlarmeReconhecido(item) &&
+      getSeveridade(item) === 'Crítico' &&
+      item.limite_ativo === true &&
+      item.severidade_limite === 'critico' &&
+      Number.isSafeInteger(Number(item.id_equipamento)) &&
+      Number(item.id_equipamento) > 0
+    );
+  };
+
+  const handleDesligarClick = async (item, e) => {
+
+    // Impede a abertura do modal de detalhes.
+    e?.stopPropagation();
+
+    if (!podeDesligar(item) || desligandoId !== null) {
+      return;
+    }
+
+    // Solicita confirmação do operador.
+    const confirmado = window.confirm(
+      `ATENÇÃO: deseja solicitar o desligamento do equipamento "${getEquipamento(item)}"?`
+    );
+
+    if (!confirmado) return;
+
+    setDesligandoId(item.id_equipamento);
+
+    try {
+
+      // Encaminha o comando para a página de alarmes.
+      await onDesligar(item);
+
+    } finally {
+
+      setDesligandoId(null);
+    }
+  };
+
   const handleVerEquipamento = (alarme) => {
     setSelectedAlarme(null);
     if (onVerEquipamento) {
@@ -179,11 +236,10 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
               setActiveTab('ativos');
               setPaginaAtual(1);
             }}
-            className={`wv-alarm-tab relative pb-2 text-sm font-semibold transition-colors ${
-              activeTab === 'ativos'
-                ? 'text-white'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
+            className={`wv-alarm-tab relative pb-2 text-sm font-semibold transition-colors ${activeTab === 'ativos'
+              ? 'text-white'
+              : 'text-slate-400 hover:text-slate-200'
+              }`}
           >
             Ativos
             {activeTab === 'ativos' && (
@@ -195,11 +251,10 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
               setActiveTab('historico');
               setPaginaAtual(1);
             }}
-            className={`wv-alarm-tab relative pb-2 text-sm font-semibold transition-colors ${
-              activeTab === 'historico'
-                ? 'text-white'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
+            className={`wv-alarm-tab relative pb-2 text-sm font-semibold transition-colors ${activeTab === 'historico'
+              ? 'text-white'
+              : 'text-slate-400 hover:text-slate-200'
+              }`}
           >
             Histórico
             {activeTab === 'historico' && (
@@ -263,11 +318,10 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
                 setSubFiltroHistorico(sub);
                 setPaginaAtual(1);
               }}
-              className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
-                subFiltroHistorico === sub
-                  ? 'border border-[#244C88]/50 bg-[#17315F] text-[#78B5FF]'
-                  : 'border border-[#1B2A40] bg-[#070A15] text-slate-400 hover:text-slate-200'
-              }`}
+              className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${subFiltroHistorico === sub
+                ? 'border border-[#244C88]/50 bg-[#17315F] text-[#78B5FF]'
+                : 'border border-[#1B2A40] bg-[#070A15] text-slate-400 hover:text-slate-200'
+                }`}
             >
               {sub}
             </button>
@@ -412,25 +466,74 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
                     </td>
 
                     {/* Botão de Ação */}
+
+                    {/* Botões de ação do alarme */}
                     <td className="px-3 py-3.5 text-right">
+
                       {activeTab === 'ativos' ? (
+
                         isReconhecido ? (
-                          <span className="text-xs font-semibold text-slate-500">—</span>
+
+                          <span className="text-xs font-semibold text-slate-500">
+                            —
+                          </span>
+
                         ) : (
-                          <button
-                            onClick={(e) => handleReconhecerClick(idAlarme, e)}
-                            disabled={reconhecendoId === idAlarme}
-                            className="wv-ack-button h-7 rounded-lg bg-[#1D4ED8] px-3 text-xs font-medium text-white shadow-[0_0_12px_rgba(29,78,216,0.3)] transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            {reconhecendoId === idAlarme ? 'Salvando...' : 'Reconhecer'}
-                          </button>
+
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+
+                            {/* Reconhecer alarme */}
+                            <button
+                              onClick={(e) => handleReconhecerClick(idAlarme, e)}
+                              disabled={
+                                reconhecendoId === idAlarme ||
+                                desligandoId !== null
+                              }
+                              className="wv-ack-button h-7 rounded-lg bg-[#1D4ED8] px-3 text-xs font-medium text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {reconhecendoId === idAlarme
+                                ? 'Salvando...'
+                                : 'Reconhecer'}
+                            </button>
+
+                            {/* Desligamento disponível para alarmes críticos elegíveis */}
+                            {podeDesligar(item) && (
+
+                              <button
+                                type="button"
+                                onClick={(e) => handleDesligarClick(item, e)}
+                                disabled={
+                                  desligandoId !== null ||
+                                  reconhecendoId !== null
+                                }
+                                title="Solicitar desligamento remoto"
+                                className="inline-flex h-7 items-center justify-center gap-1.5 rounded-lg bg-[#B91C1C] px-3 text-xs font-medium text-white shadow-[0_0_12px_rgba(185,28,28,0.3)] transition-colors hover:bg-[#991B1B] disabled:cursor-not-allowed disabled:opacity-60"
+                              >
+
+                                <Power className="h-3.5 w-3.5" />
+
+                                {desligandoId === item.id_equipamento
+                                  ? 'Enviando...'
+                                  : 'Desligar'}
+
+                              </button>
+
+                            )}
+
+                          </div>
+
                         )
+
                       ) : (
+
                         <button className="p-1 text-slate-400 hover:text-white">
                           <MoreVertical className="h-4 w-4" />
                         </button>
+
                       )}
+
                     </td>
+
                   </tr>
                 );
               })
@@ -444,9 +547,9 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
         <span>
           {alarmesFiltrados.length
             ? `Mostrando ${(paginaVisivel - 1) * LIMITE_POR_PAGINA + 1} a ${Math.min(
-                paginaVisivel * LIMITE_POR_PAGINA,
-                alarmesFiltrados.length
-              )} de ${alarmesFiltrados.length} alarmes`
+              paginaVisivel * LIMITE_POR_PAGINA,
+              alarmesFiltrados.length
+            )} de ${alarmesFiltrados.length} alarmes`
             : 'Nenhum alarme'}
         </span>
         <div className="flex items-center gap-2">
@@ -482,8 +585,8 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
           severidadeModal === 'Crítico'
             ? 'bg-red-500/10 text-red-400 border-red-500/20'
             : severidadeModal === 'Atenção'
-            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-            : 'bg-teal-500/10 text-teal-400 border-teal-500/20';
+              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+              : 'bg-teal-500/10 text-teal-400 border-teal-500/20';
 
         return (
           <div
@@ -502,11 +605,10 @@ function AlarmesTabela({ alertas, loading, erro, onReconhecer, onVerEquipamento 
                       ● {severidadeModal}
                     </span>
                     <span
-                      className={`wv-alarm-status rounded-md px-2 py-0.5 text-xs font-semibold ${
-                        reconhecidoModal
-                          ? 'bg-emerald-500/10 text-emerald-400'
-                          : 'bg-slate-800 text-slate-300'
-                      }`}
+                      className={`wv-alarm-status rounded-md px-2 py-0.5 text-xs font-semibold ${reconhecidoModal
+                        ? 'bg-emerald-500/10 text-emerald-400'
+                        : 'bg-slate-800 text-slate-300'
+                        }`}
                     >
                       {reconhecidoModal ? 'Reconhecido' : selectedAlarme.status || 'Ativo'}
                     </span>
