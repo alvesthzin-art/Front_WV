@@ -10,6 +10,8 @@ import Medicao from './pages/medicoes';
 import Operacional from './pages/operacional';
 import Relatorios from './pages/relatorios';
 import Alarmes from './pages/alarmes';
+// Componente de sinalização global de alarmes.
+import AlarmeGlobal from './components/alarmes/alarmeGlobal';
 import Conectividade from './pages/conectividade';
 import { validarSessao } from './services/auth';
 import { limparSessao } from './services/session';
