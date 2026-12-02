@@ -5,10 +5,11 @@ import {
     VolumeX,
 } from 'lucide-react';
 
-import { listarAlarmes } from '../../services/alarmes';
+import { listarAlarmesGlobal } from '../../services/alarmes';
 
 // Intervalo de consulta à API.
-const INTERVALO_CONSULTA = 3000;
+// Consulta os alarmes a cada segundo.
+const INTERVALO_CONSULTA = 1000;
 
 // Intervalo entre os sinais sonoros.
 const INTERVALO_SOM = 2000;
@@ -35,85 +36,120 @@ export default function AlarmeGlobal({ onOpenAlarmes }) {
     // ==================================================
     // CONSULTA GLOBAL DE ALARMES
     // ==================================================
-
     useEffect(() => {
+
         let montado = true;
         let consultando = false;
-
+        let atualizacaoPendente = false;
+    
+        const controller = new AbortController();
+    
         async function consultarAlarmes() {
-
-            // Evita consultas simultâneas.
-            if (consultando) return;
-
+    
+            if (!montado) return;
+    
+            // Caso exista uma consulta em andamento,
+            // solicita uma nova atualização ao finalizar.
+            if (consultando) {
+                atualizacaoPendente = true;
+                return;
+            }
+    
             consultando = true;
-
+    
             try {
-                const resposta = await listarAlarmes();
-                // Diagnóstico dos dados recebidos pela sinalização global.
-                console.log('[ALARME GLOBAL] Resposta:', resposta);
-
-                // Aceita os formatos de retorno mais comuns.
-                const lista = Array.isArray(resposta)
-                    ? resposta
-                    : resposta?.dados ?? resposta?.data?.dados;
-
-                if (!Array.isArray(lista)) {
-                    throw new Error('Formato de alarmes inválido.');
-                }
-
-                // Seleciona somente alarmes críticos ativos.
+    
+                // Consulta rápida, sem informações complementares.
+                const lista = await listarAlarmesGlobal(
+                    controller.signal
+                );
+    
+                // Mantém a regra original dos alarmes críticos.
                 const criticos = lista.filter((alarme) =>
                     normalizar(alarme.severidade) === 'critico' &&
                     normalizar(alarme.status) === 'ativo'
                 );
-
+    
                 if (montado) {
+    
                     setAlarmes(criticos);
                     setFalhaConsulta(false);
-
-                    // Remove da memória os alarmes que
-                    // não estão mais ativos.
+    
+                    // Preserva o funcionamento do silenciamento.
                     setSilenciados((anteriores) =>
                         anteriores.filter((id) =>
                             criticos.some((alarme) =>
-                                String(alarme.id ?? alarme.id_alerta) === id
+                                String(
+                                    alarme.id ?? alarme.id_alerta
+                                ) === id
                             )
                         )
                     );
                 }
-
+    
             } catch (erro) {
-
-                // Mantém a última sinalização conhecida
-                // caso a comunicação com a API falhe.
+    
                 if (montado) {
                     setFalhaConsulta(true);
+    
+                    console.error(
+                        '[ALARME GLOBAL] Erro na consulta:',
+                        erro
+                    );
                 }
-
-                console.error(
-                    '[ALARME GLOBAL] Erro na consulta:',
-                    erro
-                );
-
+    
             } finally {
+    
                 consultando = false;
+    
+                // Executa uma atualização pendente imediatamente.
+                if (montado && atualizacaoPendente) {
+    
+                    atualizacaoPendente = false;
+    
+                    void consultarAlarmes();
+                }
             }
         }
-
-        consultarAlarmes();
-
-        const intervalo = setInterval(
-            consultarAlarmes,
-            INTERVALO_CONSULTA
+    
+        // Recebe a notificação de um alarme recém-cadastrado.
+        function atualizarImediatamente() {
+            void consultarAlarmes();
+        }
+    
+        window.addEventListener(
+            'wattvision:alarme-criado',
+            atualizarImediatamente
         );
-
+    
+        // Consulta inicial.
+        void consultarAlarmes();
+    
+        // Monitoramento periódico de segurança.
+        const intervalo = setInterval(() => {
+    
+            if (!consultando) {
+                void consultarAlarmes();
+            }
+    
+        }, INTERVALO_CONSULTA);
+    
+        // Libera os recursos ao sair do sistema.
         return () => {
+    
             montado = false;
+    
+            controller.abort();
+    
             clearInterval(intervalo);
+    
+            window.removeEventListener(
+                'wattvision:alarme-criado',
+                atualizarImediatamente
+            );
         };
-
+    
     }, []);
-
     // ==================================================
     // HABILITAÇÃO DO ÁUDIO
     // ==================================================

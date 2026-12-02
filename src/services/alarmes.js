@@ -26,6 +26,26 @@ export function normalizarAlarme(item) {
     data_criacao: item.data_hora ?? item.data_criacao,
   };
 }
+// Consulta exclusiva para a sinalização global.
+// Não aguarda informações complementares dos equipamentos.
+export async function listarAlarmesGlobal(signal) {
+  const resposta = await api.get('/alertas', {
+    ...credenciais(),
+    signal,
+  });
+
+  const dados = resposta.data;
+
+  const lista = Array.isArray(dados)
+    ? dados
+    : dados?.dados ?? dados?.alertas;
+
+  if (!Array.isArray(lista)) {
+    throw new Error('Resposta de alarmes inválida.');
+  }
+
+  return lista.map(normalizarAlarme);
+}
 
 export async function listarAlarmes(signal) {
   const resposta = await api.get('/alertas', { ...credenciais(), signal });
@@ -33,8 +53,8 @@ export async function listarAlarmes(signal) {
   const lista = Array.isArray(dados) ? dados : dados?.dados ?? dados?.alertas;
   if (!Array.isArray(lista)) throw new Error('Resposta de alarmes inv\u00e1lida.');
   const agora = Date.now();
- // Atualiza o contexto sempre que os alarmes são consultados.
-    {
+  // Atualiza o contexto sempre que os alarmes são consultados.
+  {
     const extrairLista = respostaContexto => {
       if (Array.isArray(respostaContexto?.data)) return respostaContexto.data;
       return respostaContexto?.data?.dados || respostaContexto?.data?.data || [];
@@ -165,9 +185,9 @@ export async function desligarEquipamento(idEquipamento) {
 // Consulta a disponibilidade dos comandos do equipamento.
 export async function consultarComandoEquipamento(idEquipamento) {
 
-    const resposta = await api.get(
-        `/comandos-equipamentos/${idEquipamento}/religamento`
-    );
+  const resposta = await api.get(
+    `/comandos-equipamentos/${idEquipamento}/religamento`
+  );
 
-    return resposta.data.dados;
+  return resposta.data.dados;
 }

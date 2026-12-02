@@ -18,11 +18,11 @@ function avaliarCondicao(valorMedido, operador, valorLimite) {
   if (!Number.isFinite(v) || !Number.isFinite(l)) return false;
 
   switch (operador) {
-    case '>':  return v > l;
+    case '>': return v > l;
     case '>=': return v >= l;
-    case '<':  return v < l;
+    case '<': return v < l;
     case '<=': return v <= l;
-    default:   return false;
+    default: return false;
   }
 }
 
@@ -83,7 +83,14 @@ export async function verificarMedicaoECriarAlarme(medicao, contexto = {}) {
         mensagem: `${limite.descricao}: detectado ${valorMedido} (${limite.operador} ${limite.valor})`,
       });
 
+      // Registra o disparo para evitar duplicidade.
       registrarDisparo(chaveUnica);
+
+      // Notifica imediatamente a sinalização global
+      // após o cadastro bem-sucedido do alarme.
+      window.dispatchEvent(
+        new Event('wattvision:alarme-criado')
+      );
     }
   } catch (err) {
     console.error('Erro ao verificar limites e criar alarme:', err);
