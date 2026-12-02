@@ -620,15 +620,7 @@ export default function Operacional({
             </div>
           </div>
         </div>
-        {/* Modal personalizado de religamento */}
-        {equipamentoParaReligar && (
-          <ConfirmacaoComandoModal
-            acao="LIGAR"
-            equipamento={equipamentoParaReligar.nome}
-            onConfirmar={confirmarReligamento}
-            onCancelar={() => setEquipamentoParaReligar(null)}
-          />
-        )}
+
       </main>
     );
   }
@@ -777,6 +769,15 @@ export default function Operacional({
           setores={setores}
           onClose={() => { setModalAberto(false); setItemEmEdicao(null); }}
           onSalvar={handleSalvarNovo}
+        />
+      )}
+      {/* Modal personalizado de religamento */}
+      {equipamentoParaReligar && (
+        <ConfirmacaoComandoModal
+          acao="LIGAR"
+          equipamento={equipamentoParaReligar.nome}
+          onConfirmar={confirmarReligamento}
+          onCancelar={() => setEquipamentoParaReligar(null)}
         />
       )}
     </main>

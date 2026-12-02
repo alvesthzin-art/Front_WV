@@ -236,6 +236,10 @@ export default function Alarmes({ onVerEquipamento }) {
   // DESLIGAMENTO REMOTO DO EQUIPAMENTO
   // ========================================
 
+  // ========================================
+  // DESLIGAMENTO REMOTO DO EQUIPAMENTO
+  // ========================================
+
   async function handleDesligar(alarme) {
 
     setErroAcao('');
@@ -243,28 +247,41 @@ export default function Alarmes({ onVerEquipamento }) {
 
     try {
 
-      // Verifica se existe um equipamento associado.
+      // Identifica o equipamento.
       const idEquipamento = Number(alarme?.id_equipamento);
 
-      if (!Number.isSafeInteger(idEquipamento) || idEquipamento <= 0) {
+      if (
+        !Number.isSafeInteger(idEquipamento) ||
+        idEquipamento <= 0
+      ) {
         throw new Error('Equipamento inválido.');
       }
 
-      // Encaminha o comando ao backend.
-      // O backend continua responsável pelas validações.
-      const resposta = await desligarEquipamento(idEquipamento);
+      // Consulta a disponibilidade atual no backend.
+      const estado = await consultarComandoEquipamento(
+        idEquipamento
+      );
 
-      // Trata o retorno da API.
-      const dados = resposta?.data ?? resposta;
-
-      if (dados?.sucesso === false) {
+      if (estado?.bloqueia_desligamento !== false) {
         throw new Error(
-          dados?.mensagem ||
+          'O desligamento está indisponível para este equipamento.'
+        );
+      }
+
+      // Envia o comando original de desligamento.
+      const resposta = await desligarEquipamento(
+        idEquipamento
+      );
+
+      // Verifica se a solicitação foi aceita.
+      if (resposta?.sucesso !== true) {
+        throw new Error(
+          resposta?.mensagem ||
           'Não foi possível solicitar o desligamento.'
         );
       }
 
-      // Atualiza os botões do equipamento.
+      // Bloqueia novas solicitações para o equipamento.
       setAlertas(atuais =>
         atuais.map(item =>
           Number(item.id_equipamento) === idEquipamento
@@ -276,7 +293,7 @@ export default function Alarmes({ onVerEquipamento }) {
         )
       );
 
-      // Informa o envio da solicitação.
+      // Informa apenas o envio do comando.
       setSucessoAcao(
         `Solicitação de desligamento enviada para ${alarme.equipamento}.`
       );
@@ -285,16 +302,14 @@ export default function Alarmes({ onVerEquipamento }) {
 
     } catch (error) {
 
-      // Recupera a mensagem real do backend.
+      // Exibe o erro diretamente no card.
       const mensagem =
         error.response?.data?.mensagem ||
         error.message ||
-        'Não foi possível desligar o equipamento.';
+        'Não foi possível solicitar o desligamento.';
 
-      setErroAcao(mensagem);
-
-      // Encaminha o erro real ao card personalizado.
       throw new Error(mensagem);
+
     }
   }
 

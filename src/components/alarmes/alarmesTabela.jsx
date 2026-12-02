@@ -180,10 +180,12 @@ function AlarmesTabela({
   // DESLIGAR EQUIPAMENTO
   // ==========================================
 
+  // Verifica se o equipamento pode receber
+  // uma solicitação de desligamento.
   const podeDesligar = (item) => {
 
-    // Verifica as condições preliminares de desligamento.
     return (
+      item.bloqueia_desligamento === false &&
       item.status === 'Ativo' &&
       !isAlarmeReconhecido(item) &&
       getSeveridade(item) === 'Crítico' &&
@@ -192,6 +194,7 @@ function AlarmesTabela({
       Number.isSafeInteger(Number(item.id_equipamento)) &&
       Number(item.id_equipamento) > 0
     );
+
   };
 
   // Abre o modal personalizado de desligamento.
