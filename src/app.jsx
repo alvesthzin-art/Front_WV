@@ -161,6 +161,13 @@ export default function App() {
           onOpenSettings={() => setShowConfigModal(true)} onOpenProfile={() => setShowProfileModal(true)} onNavigate={navegarPelaBusca} />
         {showConfigModal && <ConfiguracoesSistemaModal usuario={usuario} theme={theme} onThemeChange={setTheme} onClose={() => setShowConfigModal(false)} />}
         {showProfileModal && <PerfilModal usuario={usuario} onClose={() => setShowProfileModal(false)} />}
+        {/* Sinalização global de alarmes críticos */}
+        <AlarmeGlobal
+          onOpenAlarmes={() => {
+            setEquipamentoFoco(null);
+            setActivePage('Alarmes');
+          }}
+        />
         <main className="flex-1 bg-transparent">
           {pageKey === 'dashboard' ? (
             <Dashboard onOpenAlarmes={() => setActivePage('Alarmes')} />
