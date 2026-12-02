@@ -155,14 +155,14 @@ export default function Medicao() {
 
       const equip = v.id_equipamento
         ? equipamentos.find(
-            (e) => Number(e.id_equipamento ?? e.id) === Number(v.id_equipamento)
-          )
+          (e) => Number(e.id_equipamento ?? e.id) === Number(v.id_equipamento)
+        )
         : null;
       const idSetorEfetivo = v.id_setor ?? equip?.id_setor ?? null;
       const setor = idSetorEfetivo
         ? setores.find(
-            (s) => Number(s.id_setor ?? s.id) === Number(idSetorEfetivo)
-          )
+          (s) => Number(s.id_setor ?? s.id) === Number(idSetorEfetivo)
+        )
         : null;
       const idLocalEfetivo =
         v.id_local ?? equip?.id_local ?? setor?.id_local ?? null;
@@ -435,16 +435,16 @@ export default function Medicao() {
       </section>
 
       <DadosBrutosModal
-  dados={dadosBrutos}
-  totalRegistos={dadosBrutos.length}
-  carregando={carregando}
-  colunaAtiva={{
-    'Tensão': 'tensao',
-    'Corrente': 'corrente',
-    'Potência': 'potencia',
-    'Energia': 'energia'
-  }[filtros.grandeza] || 'tensao'}
-/>
+        dados={dadosBrutos}
+        totalRegistos={dadosBrutos.length}
+        carregando={carregando}
+        colunaAtiva={{
+          'Tensão': 'tensao',
+          'Corrente': 'corrente',
+          'Potência': 'potencia',
+          'Energia': 'energia'
+        }[filtros.grandeza] || 'tensao'}
+      />
 
       {modalAberto && (
         <MedicoesAlarmesModal onClose={() => setModalAberto(false)} />
