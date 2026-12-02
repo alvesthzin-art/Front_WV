@@ -10,6 +10,8 @@ import {
   Power,
 } from 'lucide-react';
 
+import ConfirmacaoComandoModal from '../operacional/confirmacaoComandoModal';
+
 function AlarmesTabela({
   alertas,
   loading,
@@ -23,6 +25,8 @@ function AlarmesTabela({
   const [activeTab, setActiveTab] = useState('ativos');
   // Controla o envio da solicitação de desligamento.
   const [desligandoId, setDesligandoId] = useState(null);
+  // Armazena o alarme selecionado para desligamento.
+  const [alarmeParaDesligar, setAlarmeParaDesligar] = useState(null);
   const [subFiltroHistorico, setSubFiltroHistorico] = useState('Hoje');
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroSeveridade, setFiltroSeveridade] = useState('Todos');
@@ -190,31 +194,47 @@ function AlarmesTabela({
     );
   };
 
-  const handleDesligarClick = async (item, e) => {
-
-    // Impede a abertura do modal de detalhes.
+  // Abre o modal personalizado de desligamento.
+  const handleDesligarClick = (item, e) => {
     e?.stopPropagation();
 
     if (!podeDesligar(item) || desligandoId !== null) {
       return;
     }
 
-    // Solicita confirmação do operador.
-    const confirmado = window.confirm(
-      `ATENÇÃO: deseja solicitar o desligamento do equipamento "${getEquipamento(item)}"?`
+    setAlarmeParaDesligar(item);
+  };
+
+  // Executa o desligamento após confirmação do operador.
+  const confirmarDesligamento = async () => {
+
+    // Consulta o estado atualizado do alarme.
+    const item = alertas.find(
+      (alarme) =>
+        String(alarme.id_alerta ?? alarme.id) ===
+        String(alarmeParaDesligar?.id_alerta ?? alarmeParaDesligar?.id)
     );
 
-    if (!confirmado) return;
+    // Mantém as validações de segurança existentes.
+    if (
+      !item ||
+      !podeDesligar(item) ||
+      item.bloqueia_desligamento === true ||
+      desligandoId !== null
+    ) {
+      throw new Error(
+        'O equipamento não está disponível para desligamento.'
+      );
+    }
 
     setDesligandoId(item.id_equipamento);
 
     try {
 
-      // Encaminha o comando para a página de alarmes.
-      await onDesligar(item);
+      // Utiliza a função de desligamento já existente.
+      return await onDesligar(item);
 
     } finally {
-
       setDesligandoId(null);
     }
   };
@@ -679,6 +699,16 @@ function AlarmesTabela({
           </div>
         );
       })()}
+      {/* Modal personalizado de desligamento */}
+      {alarmeParaDesligar && (
+        <ConfirmacaoComandoModal
+          acao="DESLIGAR"
+          equipamento={getEquipamento(alarmeParaDesligar)}
+          onConfirmar={confirmarDesligamento}
+          onCancelar={() => setAlarmeParaDesligar(null)}
+        />
+      )}
+
     </section>
   );
 }

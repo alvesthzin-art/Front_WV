@@ -11,6 +11,7 @@ import {
   Power
 } from 'lucide-react';
 import NovoOperacionalModal from '../components/operacional/NovoOperacionalModal';
+import ConfirmacaoComandoModal from '../components/operacional/confirmacaoComandoModal';
 import api from '../services/api';
 
 export default function Operacional({
@@ -31,6 +32,8 @@ export default function Operacional({
   const [formEdicao, setFormEdicao] = useState({});
   // Controla a solicitação de autorização de religamento.
   const [religandoId, setReligandoId] = useState(null);
+  // Armazena o equipamento selecionado para religamento.
+  const [equipamentoParaReligar, setEquipamentoParaReligar] = useState(null);
 
   // Carrega dados e relaciona Equipamentos com Setores e Locais do MySQL
   const carregarDadosOperacionais = async () => {
@@ -309,26 +312,66 @@ export default function Operacional({
     }
   };
 
-  // Solicita autorização para acionamento local, sem energizar o GPIO.
-  const handleReligar = async (item, e) => {
-    e.stopPropagation();
-    if (!item.podeReligar || religandoId !== null) return;
+  // Abre o modal personalizado de religamento.
+  const handleReligar = (item, e) => {
 
-    // A inspeção deve ter sido realizada antes da confirmação.
-    if (!window.confirm(`Confirma que inspecionou "${item.nome}", corrigiu o problema e verificou as condições para acionamento local seguro?`)) return;
+    e?.stopPropagation();
+
+    if (!item.podeReligar || religandoId !== null) {
+      return;
+    }
+
+    setEquipamentoParaReligar(item);
+  };
+
+  // Envia o comando após confirmação da inspeção.
+  const confirmarReligamento = async () => {
+
+    const item = equipamentoParaReligar;
+
+    if (!item || religandoId !== null) {
+      throw new Error(
+        'Equipamento indisponível para religamento.'
+      );
+    }
 
     setReligandoId(item.id);
+
     try {
-      const resposta = await api.post(`/comandos-equipamentos/${item.id}/religar`, {
-        inspecaoConfirmada: true
-      });
-      if (resposta.data?.sucesso !== true) {
-        throw new Error(resposta.data?.mensagem || 'Autorização não concedida.');
+
+      // Verifica novamente a autorização no backend.
+      const consulta = await api.get(
+        `/comandos-equipamentos/${item.id}/religamento`
+      );
+
+      const dados = consulta.data?.dados ?? consulta.data;
+
+      if (dados?.pode_religar !== true) {
+        throw new Error(
+          'O equipamento não está autorizado para religamento.'
+        );
       }
-      alert(resposta.data.mensagem);
+
+      // Envia a solicitação após a confirmação do operador.
+      const resposta = await api.post(
+        `/comandos-equipamentos/${item.id}/religar`,
+        {
+          inspecaoConfirmada: true
+        }
+      );
+
+      if (resposta.data?.sucesso !== true) {
+        throw new Error(
+          resposta.data?.mensagem ||
+          'Religamento não autorizado.'
+        );
+      }
+
+      // Atualiza os dados operacionais.
       await carregarDadosOperacionais();
-    } catch (error) {
-      alert(error.response?.data?.mensagem || error.message || 'Erro ao solicitar autorização.');
+
+      return true;
+
     } finally {
       setReligandoId(null);
     }
@@ -593,6 +636,15 @@ export default function Operacional({
             </div>
           </div>
         </div>
+        {/* Modal personalizado de religamento */}
+        {equipamentoParaReligar && (
+          <ConfirmacaoComandoModal
+            acao="LIGAR"
+            equipamento={equipamentoParaReligar.nome}
+            onConfirmar={confirmarReligamento}
+            onCancelar={() => setEquipamentoParaReligar(null)}
+          />
+        )}
       </main>
     );
   }
@@ -607,8 +659,8 @@ export default function Operacional({
             key={aba}
             onClick={() => { setAbaAtiva(aba); setPesquisa(''); setFiltroStatus('Todos'); setItemEmEdicao(null); }}
             className={`pb-3 text-sm font-semibold transition-colors relative ${abaAtiva === aba
-                ? 'text-blue-400 border-b-2 border-blue-500'
-                : 'text-slate-400 hover:text-slate-200'
+              ? 'text-blue-400 border-b-2 border-blue-500'
+              : 'text-slate-400 hover:text-slate-200'
               }`}
           >
             {aba}
@@ -690,8 +742,8 @@ export default function Operacional({
                     {abaAtiva === 'Equipamentos' && <td className="px-4 py-4 text-slate-300 font-medium">{item.consumo || '0.0 kWh'}</td>}
                     <td className="px-4 py-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium border ${item.status === 'Online' || item.status === 'Ativo'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                          : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                        : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
                         }`}>
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                         {item.status}
