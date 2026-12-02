@@ -205,37 +205,26 @@ function AlarmesTabela({
     setAlarmeParaDesligar(item);
   };
 
-  // Executa o desligamento após confirmação do operador.
+  // Executa o desligamento após confirmação no card.
   const confirmarDesligamento = async () => {
 
-    // Consulta o estado atualizado do alarme.
-    const item = alertas.find(
-      (alarme) =>
-        String(alarme.id_alerta ?? alarme.id) ===
-        String(alarmeParaDesligar?.id_alerta ?? alarmeParaDesligar?.id)
-    );
+    // Utiliza o alarme selecionado pelo operador.
+    const item = alarmeParaDesligar;
 
-    // Mantém as validações de segurança existentes.
-    if (
-      !item ||
-      !podeDesligar(item) ||
-      item.bloqueia_desligamento === true ||
-      desligandoId !== null
-    ) {
-      throw new Error(
-        'O equipamento não está disponível para desligamento.'
-      );
-    }
+    if (!item || desligandoId !== null) return false;
 
     setDesligandoId(item.id_equipamento);
 
     try {
 
-      // Utiliza a função de desligamento já existente.
+      // Executa a função original de desligamento.
       return await onDesligar(item);
 
     } finally {
+
+      // Libera o botão após a solicitação.
       setDesligandoId(null);
+
     }
   };
 
