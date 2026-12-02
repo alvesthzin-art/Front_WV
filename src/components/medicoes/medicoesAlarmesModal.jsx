@@ -12,10 +12,10 @@ import {
 
 // Unidades utilizadas nas medições do PZEM.
 const unidadesGrandeza = {
-    Potência: 'W',
-    Tensão: 'V',
-    Corrente: 'A',
-    Energia: 'kWh',
+  Potência: 'W',
+  Tensão: 'V',
+  Corrente: 'A',
+  Energia: 'kWh',
 };
 
 function formatarData(data) {
@@ -38,20 +38,20 @@ const severidadeTela = { atencao: 'Atenção', critico: 'Crítico', meta: 'Meta'
 
 // Extrai os registros nos dois formatos utilizados pela API.
 function extrairDados(resposta) {
-    const dados = resposta?.data;
+  const dados = resposta?.data;
 
-    // Quando a API retorna diretamente um array.
-    if (Array.isArray(dados)) {
-        return dados;
-    }
+  // Quando a API retorna diretamente um array.
+  if (Array.isArray(dados)) {
+    return dados;
+  }
 
-    // Quando a API retorna um objeto contendo os registros.
-    if (Array.isArray(dados?.dados)) {
-        return dados.dados;
-    }
+  // Quando a API retorna um objeto contendo os registros.
+  if (Array.isArray(dados?.dados)) {
+    return dados.dados;
+  }
 
-    // Retorna uma lista vazia caso não existam registros.
-    return [];
+  // Retorna uma lista vazia caso não existam registros.
+  return [];
 }
 
 function nomeEntidade(item, equipamentos, setores, locais) {
@@ -300,8 +300,8 @@ export default function MedicoesAlarmesModal({ onClose }) {
 
         {/* Tabela */}
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[850px] border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-[#101927] text-[10px] uppercase text-[#66758A]">
+        <table className="w-full min-w-[850px] border-collapse text-left text-sm">
+        <thead className="sticky top-0 z-10 bg-[#101927] text-xs uppercase text-[#66758A]">
               <tr>
                 <th className="px-4 py-3 font-medium">Entidade</th>
                 <th className="px-3 py-3 font-medium">Grandeza</th>
@@ -343,13 +343,14 @@ export default function MedicoesAlarmesModal({ onClose }) {
 
                   <td className="px-3 py-4">
                     <span
-                      className={`inline-flex rounded-full border px-2 py-1 text-[10px] ${
-                        item.severidade === 'Crítico'
-                          ? 'border-[#71383C] bg-[#291A20] text-[#E59A92]'
-                          : item.severidade === 'Atenção'
-                            ? 'border-[#735C2D] bg-[#3A301C] text-[#E5C47B]'
-                            : 'border-[#31566B] bg-[#142A3B] text-[#80B6C6]'
-                      }`}
+                      className={`inline-flex min-w-[90px] justify-center rounded-full border px-3 py-1.5 !text-xs !font-bold !text-white ${item.severidade === 'Crítico'
+                        ? '!border-[#B91C1C] !bg-[#991B1B]'
+                        : item.severidade === 'Atenção'
+                          ? '!border-[#B45309] !bg-[#92400E]'
+                          : item.severidade === 'Meta'
+                            ? '!border-[#0F766E] !bg-[#115E59]'
+                            : '!border-[#2563EB] !bg-[#1D4ED8]'
+                        }`}
                     >
                       {item.severidade}
                     </span>
@@ -364,11 +365,10 @@ export default function MedicoesAlarmesModal({ onClose }) {
                       type="button"
                       onClick={() => alternarStatus(item)}
                       title="Alternar status"
-                      className={`rounded-full border px-2 py-1 text-[10px] ${
-                        item.status === 'Ativa'
-                          ? 'border-[#174D36] bg-[#102C22] text-[#4BAE7B]'
-                          : 'border-[#293C57] bg-[#111C2D] text-[#8392A8]'
-                      }`}
+                      className={`min-w-[80px] rounded-full border px-3 py-1.5 !text-xs !font-bold !text-white transition hover:opacity-80 ${item.status === 'Ativa'
+                          ? '!border-[#15803D] !bg-[#166534]'
+                          : '!border-[#64748B] !bg-[#475569]'
+                        }`}
                     >
                       {item.status}
                     </button>

@@ -120,11 +120,10 @@ export default function DadosBrutosModal({
                 return (
                   <th
                     key={coluna.id}
-                    className={`whitespace-nowrap px-5 py-3.5 font-medium transition-colors ${
-                      eColunaAtiva
-                        ? 'wv-active-column-header bg-gradient-to-b from-[#183152] via-[#12243F] to-[#0E1A2E] font-semibold text-[#4B8BE8]'
+                    className={`whitespace-nowrap px-5 py-3.5 font-medium transition-colors ${eColunaAtiva
+                        ? 'wv-active-column-header bg-gradient-to-b from-[#183152] via-[#12243F] to-[#0E1A2E] !font-bold !text-white !text-sm'
                         : ''
-                    }`}
+                      }`}
                   >
                     {coluna.titulo}
                   </th>
@@ -175,17 +174,16 @@ export default function DadosBrutosModal({
                           style={
                             eColunaAtiva
                               ? {
-                                  backgroundColor: `rgba(16, 32, 58, ${opacidadeLinha})`,
-                                }
+                                backgroundColor: `rgba(16, 32, 58, ${opacidadeLinha})`,
+                              }
                               : undefined
                           }
-                          className={`whitespace-nowrap px-5 py-3.5 transition-colors ${
-                            eColunaAtiva
-                              ? 'wv-active-column-cell font-semibold text-slate-100'
+                          className={`whitespace-nowrap px-5 py-3.5 transition-colors ${eColunaAtiva
+                              ? 'wv-active-column-cell !font-bold !text-sm text-slate-100'
                               : ['data', 'hora'].includes(coluna.id)
                                 ? 'text-slate-400'
                                 : 'text-slate-300'
-                          }`}
+                            }`}
                         >
                           {item[coluna.id] ?? '—'}
                         </td>
@@ -215,11 +213,10 @@ export default function DadosBrutosModal({
               key={num}
               type="button"
               onClick={() => mudarPagina(num)}
-              className={`h-7 w-7 rounded-lg text-xs font-medium transition-all ${
-                paginaSegura === num
+              className={`h-7 w-7 rounded-lg text-xs font-medium transition-all ${paginaSegura === num
                   ? 'wv-pagination-active border border-[#2E5899] bg-[#1C3B6E] text-white shadow-sm ring-1 ring-[#3D6EB2]'
                   : 'wv-pagination-inactive border border-[#141F33] bg-[#0A1220] text-[#425473] hover:border-[#213554] hover:text-slate-200'
-              }`}
+                }`}
             >
               {num}
             </button>
