@@ -367,53 +367,41 @@ export default function AlarmeGlobal({ onOpenAlarmes }) {
             box-shadow: 0 0 24px rgba(239, 68, 68, 0.7);
           }
         }
-.wattvision-alarme-critico {
-    animation: wattVisionAlarmeCritico
-        1.5s ease-in-out infinite;
-
-    color: #FFFFFF !important;
-}
-
-/* Mantém os textos brancos nos dois temas. */
-.wattvision-alarme-critico h2,
-.wattvision-alarme-critico p,
-.wattvision-alarme-critico svg {
-    color: #FFFFFF !important;
-}
-
-/* Melhora a leitura do título no projetor. */
-.wattvision-alarme-critico h2 {
-    font-size: 22px !important;
-    font-weight: 800 !important;
-}
-
-/* Melhora a leitura das informações. */
-.wattvision-alarme-critico p {
-    font-size: 15px !important;
-    font-weight: 600 !important;
-}
-
-/* Padroniza o contraste dos botões. */
-.wattvision-alarme-critico button {
-    color: #FFFFFF !important;
-    background-color: #450A0A !important;
-    border: 1px solid #FCA5A5 !important;
-    font-size: 14px !important;
-    font-weight: 700 !important;
-}
-
-/* Mantém o botão Visualizar alarmes branco. */
-.wattvision-alarme-critico button:last-child {
-    background-color: #FFFFFF !important;
-    color: #991B1B !important;
-    border-color: #FFFFFF !important;
-}
-
-/* Realça os botões ao passar o mouse. */
-.wattvision-alarme-critico button:hover {
-    opacity: 0.85;
-}
-
+/* Estilos exclusivos da sinalização, com prioridade sobre o tema. */
+        .wattvision-alarme-critico {
+          animation: wattVisionAlarmeCritico 1.5s ease-in-out infinite;
+        }
+        html[data-theme] .theme-app #wv-alarme-global,
+        html[data-theme] .theme-app #wv-alarme-global * {
+          color: #FFFFFF !important;
+          -webkit-text-fill-color: #FFFFFF !important;
+        }
+        html[data-theme] .theme-app #wv-alarme-global svg {
+          stroke: #FFFFFF !important;
+        }
+        html[data-theme] .theme-app #wv-alarme-global h2 {
+          font-size: 22px !important;
+          font-weight: 800 !important;
+        }
+        html[data-theme] .theme-app #wv-alarme-global p {
+          font-size: 15px !important;
+          font-weight: 600 !important;
+        }
+        html[data-theme] .theme-app #wv-alarme-global button {
+          background: #450A0A !important;
+          border: 1px solid #FCA5A5 !important;
+          font-size: 14px !important;
+          font-weight: 700 !important;
+        }
+        html[data-theme] .theme-app #wv-alarme-global button:last-child {
+          background: #FFFFFF !important;
+          color: #991B1B !important;
+          -webkit-text-fill-color: #991B1B !important;
+          border-color: #FFFFFF !important;
+        }
+        html[data-theme] .theme-app #wv-alarme-global button:hover {
+          opacity: 0.85;
+        }
         @media (prefers-reduced-motion: reduce) {
           .wattvision-alarme-critico {
             animation: none;
@@ -422,6 +410,7 @@ export default function AlarmeGlobal({ onOpenAlarmes }) {
       `}</style>
 
             <div
+                id="wv-alarme-global"
                 role="alert"
                 className="
           wattvision-alarme-critico
