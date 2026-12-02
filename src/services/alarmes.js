@@ -33,7 +33,8 @@ export async function listarAlarmes(signal) {
   const lista = Array.isArray(dados) ? dados : dados?.dados ?? dados?.alertas;
   if (!Array.isArray(lista)) throw new Error('Resposta de alarmes inv\u00e1lida.');
   const agora = Date.now();
-  if (!contextoCache.dados || contextoCache.expiraEm <= agora) {
+ // Atualiza o contexto sempre que os alarmes são consultados.
+    {
     const extrairLista = respostaContexto => {
       if (Array.isArray(respostaContexto?.data)) return respostaContexto.data;
       return respostaContexto?.data?.dados || respostaContexto?.data?.data || [];
@@ -49,7 +50,7 @@ export async function listarAlarmes(signal) {
     ]);
 
     contextoCache = {
-      expiraEm: agora + 30000,
+      expiraEm: agora,
       dados: {
         limites: extrairLista(respostas[0].status === 'fulfilled' ? respostas[0].value : null),
         dispositivos: extrairLista(respostas[1].status === 'fulfilled' ? respostas[1].value : null),

@@ -119,9 +119,9 @@ export default function Alarmes({ onVerEquipamento }) {
 
     // Realiza o primeiro carregamento.
     void carregar();
-
-    // Atualiza os alarmes a cada cinco segundos.
-    const intervalo = setInterval(carregar, 5000);
+    
+    // Atualiza os alarmes a cada dois segundos.
+    const intervalo = setInterval(carregar, 2000);
 
     // Encerra as atualizações ao sair da página.
     return () => {
