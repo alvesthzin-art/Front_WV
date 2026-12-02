@@ -434,13 +434,17 @@ export default function Medicao() {
         />
       </section>
 
-      <section className="mt-6">
-        <DadosBrutosModal
-          dados={dadosBrutos}
-          totalRegistos={dadosBrutos.length}
-          carregando={carregando}
-        />
-      </section>
+      <DadosBrutosModal
+  dados={dadosBrutos}
+  totalRegistos={dadosBrutos.length}
+  carregando={carregando}
+  colunaAtiva={{
+    'Tensão': 'tensao',
+    'Corrente': 'corrente',
+    'Potência': 'potencia',
+    'Energia': 'energia'
+  }[filtros.grandeza] || 'tensao'}
+/>
 
       {modalAberto && (
         <MedicoesAlarmesModal onClose={() => setModalAberto(false)} />
