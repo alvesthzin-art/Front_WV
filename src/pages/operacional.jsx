@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { 
-  AlertTriangle, 
-  Search, 
-  Plus, 
+import {
+  AlertTriangle,
+  Search,
+  Plus,
   Pencil,
   ArrowLeft,
   Save,
@@ -86,15 +86,43 @@ export default function Operacional({
         };
       });
 
-      // Consulta a elegibilidade de cada equipamento no backend.
+      // Consulta a disponibilidade de religamento de cada equipamento.
       const equipamentosComComando = await Promise.all(
         equipamentosEnriquecidos.map(async eq => {
           try {
-            const resposta = await api.get(`/comandos-equipamentos/${eq.id}/religamento`);
-            return { ...eq, podeReligar: resposta.data?.dados?.pode_religar === true };
-          } catch {
-            // Em caso de falha, não disponibiliza a autorização.
-            return { ...eq, podeReligar: false };
+            const resposta = await api.get(
+              `/comandos-equipamentos/${eq.id}/religamento`
+            );
+
+            // Diagnóstico do retorno do backend.
+            console.log(
+              '[RELIGAMENTO]',
+              eq.nome,
+              resposta.data
+            );
+
+            const dados = resposta.data?.dados ?? resposta.data;
+
+            return {
+              ...eq,
+              podeReligar: dados?.pode_religar === true,
+              ultimoComando: dados?.ultimo_comando,
+              statusComando: dados?.status_comando
+            };
+
+          } catch (error) {
+
+            // Exibe o motivo real do bloqueio no console.
+            console.error(
+              '[ERRO RELIGAMENTO]',
+              eq.nome,
+              error.response?.data || error.message
+            );
+
+            return {
+              ...eq,
+              podeReligar: false
+            };
           }
         })
       );
@@ -270,7 +298,7 @@ export default function Operacional({
         if (idLocalEditar) await api.put(`/locais/${idLocalEditar}`, payload);
         else await api.post('/locais', payload);
       }
-      
+
       alert(`${itemEmEdicao ? 'Alterações salvas' : 'Item cadastrado'} com sucesso no banco!`);
       setModalAberto(false);
       setItemEmEdicao(null);
@@ -313,13 +341,13 @@ export default function Operacional({
       : abaAtiva === 'Setores' ? setores : locais;
 
     return dadosAtuais.filter(item => {
-      const matchNome = item.nome?.toLowerCase().includes(pesquisa.toLowerCase()) || 
-                        item.codigo?.toLowerCase().includes(pesquisa.toLowerCase());
-      
-      const matchStatus = filtroStatus === 'Todos' || 
-                          item.status === filtroStatus || 
-                          (filtroStatus === 'Ativo' && (item.status === 'Online' || item.status === 'Ativo')) ||
-                          (filtroStatus === 'Inativo' && (item.status === 'Offline' || item.status === 'Inativo' || item.status === 'Atenção'));
+      const matchNome = item.nome?.toLowerCase().includes(pesquisa.toLowerCase()) ||
+        item.codigo?.toLowerCase().includes(pesquisa.toLowerCase());
+
+      const matchStatus = filtroStatus === 'Todos' ||
+        item.status === filtroStatus ||
+        (filtroStatus === 'Ativo' && (item.status === 'Online' || item.status === 'Ativo')) ||
+        (filtroStatus === 'Inativo' && (item.status === 'Offline' || item.status === 'Inativo' || item.status === 'Atenção'));
 
       return matchNome && matchStatus;
     });
@@ -369,76 +397,76 @@ export default function Operacional({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Nome</label>
-                <input 
-                  type="text" 
-                  value={formEdicao.nome || ''} 
-                  onChange={(e) => handleInputChange('nome', e.target.value)} 
-                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition" 
+                <input
+                  type="text"
+                  value={formEdicao.nome || ''}
+                  onChange={(e) => handleInputChange('nome', e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Identificação</label>
-                <input 
-                  type="text" 
-                  value={formEdicao.codigo || ''} 
-                  onChange={(e) => handleInputChange('codigo', e.target.value)} 
-                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition" 
+                <input
+                  type="text"
+                  value={formEdicao.codigo || ''}
+                  onChange={(e) => handleInputChange('codigo', e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 />
               </div>
 
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Fabricante</label>
-                <input 
-                  type="text" 
-                  value={formEdicao.fabricante || ''} 
-                  onChange={(e) => handleInputChange('fabricante', e.target.value)} 
-                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition" 
+                <input
+                  type="text"
+                  value={formEdicao.fabricante || ''}
+                  onChange={(e) => handleInputChange('fabricante', e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Modelo</label>
-                <input 
-                  type="text" 
-                  value={formEdicao.modelo || ''} 
-                  onChange={(e) => handleInputChange('modelo', e.target.value)} 
-                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition" 
+                <input
+                  type="text"
+                  value={formEdicao.modelo || ''}
+                  onChange={(e) => handleInputChange('modelo', e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 />
               </div>
 
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Número de Série</label>
-                <input 
-                  type="text" 
-                  value={formEdicao.numero_serie || ''} 
-                  onChange={(e) => handleInputChange('numero_serie', e.target.value)} 
-                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition" 
+                <input
+                  type="text"
+                  value={formEdicao.numero_serie || ''}
+                  onChange={(e) => handleInputChange('numero_serie', e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Tensão Nominal (V)</label>
-                <input 
-                  type="text" 
-                  value={formEdicao.tensao_nominal || ''} 
-                  onChange={(e) => handleInputChange('tensao_nominal', e.target.value)} 
-                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition" 
+                <input
+                  type="text"
+                  value={formEdicao.tensao_nominal || ''}
+                  onChange={(e) => handleInputChange('tensao_nominal', e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 />
               </div>
 
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Data de Instalação</label>
-                <input 
-                  type="text" 
-                  value={formEdicao.data_instalacao || ''} 
-                  onChange={(e) => handleInputChange('data_instalacao', e.target.value)} 
-                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition" 
+                <input
+                  type="text"
+                  value={formEdicao.data_instalacao || ''}
+                  onChange={(e) => handleInputChange('data_instalacao', e.target.value)}
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 />
               </div>
 
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Local</label>
-                <select 
-                  value={formEdicao.id_local || ''} 
-                  onChange={(e) => handleTrocarLocalEdicao(e.target.value)} 
+                <select
+                  value={formEdicao.id_local || ''}
+                  onChange={(e) => handleTrocarLocalEdicao(e.target.value)}
                   className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 >
                   <option value="">Selecione um Local...</option>
@@ -450,9 +478,9 @@ export default function Operacional({
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Setor</label>
-                <select 
-                  value={formEdicao.id_setor || ''} 
-                  onChange={(e) => handleTrocarSetorEdicao(e.target.value)} 
+                <select
+                  value={formEdicao.id_setor || ''}
+                  onChange={(e) => handleTrocarSetorEdicao(e.target.value)}
                   className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 >
                   <option value="">Selecione um Setor...</option>
@@ -465,9 +493,9 @@ export default function Operacional({
 
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Tipo</label>
-                <select 
-                  value={formEdicao.tipo || 'Bomba'} 
-                  onChange={(e) => handleInputChange('tipo', e.target.value)} 
+                <select
+                  value={formEdicao.tipo || 'Bomba'}
+                  onChange={(e) => handleInputChange('tipo', e.target.value)}
                   className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 >
                   <option value="Bomba">Bomba</option>
@@ -477,9 +505,9 @@ export default function Operacional({
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Status</label>
-                <select 
-                  value={formEdicao.status || 'Ativo'} 
-                  onChange={(e) => handleInputChange('status', e.target.value)} 
+                <select
+                  value={formEdicao.status || 'Ativo'}
+                  onChange={(e) => handleInputChange('status', e.target.value)}
                   className="w-full rounded-xl border border-slate-800 bg-[#101827] px-3.5 py-2.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition"
                 >
                   <option value="Ativo">Ativo</option>
@@ -499,19 +527,19 @@ export default function Operacional({
 
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Descrição</label>
-                <textarea 
+                <textarea
                   rows={3}
-                  value={formEdicao.descricao || ''} 
-                  onChange={(e) => handleInputChange('descricao', e.target.value)} 
+                  value={formEdicao.descricao || ''}
+                  onChange={(e) => handleInputChange('descricao', e.target.value)}
                   placeholder="Descreva o equipamento, localização física, observações..."
-                  className="w-full rounded-xl border border-slate-800 bg-[#101827] p-3.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition resize-none" 
+                  className="w-full rounded-xl border border-slate-800 bg-[#101827] p-3.5 text-xs text-slate-200 outline-none focus:border-blue-600 transition resize-none"
                 />
               </div>
             </div>
 
             <div className="flex justify-end pt-2">
-              <button 
-                onClick={handleSalvarAlteracoes} 
+              <button
+                onClick={handleSalvarAlteracoes}
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500 shadow-lg shadow-blue-600/20"
               >
                 <Save size={15} /> Salvar Alterações
@@ -578,11 +606,10 @@ export default function Operacional({
           <button
             key={aba}
             onClick={() => { setAbaAtiva(aba); setPesquisa(''); setFiltroStatus('Todos'); setItemEmEdicao(null); }}
-            className={`pb-3 text-sm font-semibold transition-colors relative ${
-              abaAtiva === aba 
-                ? 'text-blue-400 border-b-2 border-blue-500' 
+            className={`pb-3 text-sm font-semibold transition-colors relative ${abaAtiva === aba
+                ? 'text-blue-400 border-b-2 border-blue-500'
                 : 'text-slate-400 hover:text-slate-200'
-            }`}
+              }`}
           >
             {aba}
           </button>
@@ -603,7 +630,7 @@ export default function Operacional({
             />
           </div>
 
-          <select 
+          <select
             value={filtroStatus}
             onChange={(e) => setFiltroStatus(e.target.value)}
             className="rounded-xl border border-slate-800 bg-[#0C141F] px-3 py-2.5 text-xs text-slate-300 outline-none focus:border-blue-600"
@@ -648,8 +675,8 @@ export default function Operacional({
                 </tr>
               ) : (
                 itensFiltrados().map((item) => (
-                  <tr 
-                    key={item.id || item.id_setor || item.id_local} 
+                  <tr
+                    key={item.id || item.id_setor || item.id_local}
                     onClick={() => handleSelecionarItemOperacional(item)}
                     className="cursor-pointer transition hover:bg-slate-900/40"
                   >
@@ -662,18 +689,17 @@ export default function Operacional({
                     <td className="px-4 py-4 text-slate-300 font-medium">{abaAtiva === 'Equipamentos' ? (item.pzemAssociado || 'Não associado') : (item.potencia_nominal ? `${item.potencia_nominal} W` : (item.potencia || '0.0'))}</td>
                     {abaAtiva === 'Equipamentos' && <td className="px-4 py-4 text-slate-300 font-medium">{item.consumo || '0.0 kWh'}</td>}
                     <td className="px-4 py-4">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium border ${
-                        item.status === 'Online' || item.status === 'Ativo'
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium border ${item.status === 'Online' || item.status === 'Ativo'
                           ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                           : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                      }`}>
+                        }`}>
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                         {item.status}
                       </span>
                     </td>
                     <td className="px-4 py-4 text-center">
                       <div className="flex items-center justify-center gap-2">
-                        <button 
+                        <button
                           onClick={(e) => {
                             e.stopPropagation();
                             handleSelecionarItemOperacional(item);
@@ -707,14 +733,14 @@ export default function Operacional({
       </section>
 
       {modalAberto && (
-        <NovoOperacionalModal 
+        <NovoOperacionalModal
           key={`${abaAtiva}-${itemEmEdicao?.id || 'novo'}`}
-          tipo={abaAtiva} 
+          tipo={abaAtiva}
           itemInicial={itemEmEdicao}
           locais={locais}
           setores={setores}
           onClose={() => { setModalAberto(false); setItemEmEdicao(null); }}
-          onSalvar={handleSalvarNovo} 
+          onSalvar={handleSalvarNovo}
         />
       )}
     </main>
