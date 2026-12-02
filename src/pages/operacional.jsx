@@ -324,35 +324,18 @@ export default function Operacional({
     setEquipamentoParaReligar(item);
   };
 
-  // Envia o comando após confirmação da inspeção.
+  // Executa o religamento após a confirmação no modal.
   const confirmarReligamento = async () => {
 
     const item = equipamentoParaReligar;
 
-    if (!item || religandoId !== null) {
-      throw new Error(
-        'Equipamento indisponível para religamento.'
-      );
-    }
+    if (!item || religandoId !== null) return false;
 
     setReligandoId(item.id);
 
     try {
 
-      // Verifica novamente a autorização no backend.
-      const consulta = await api.get(
-        `/comandos-equipamentos/${item.id}/religamento`
-      );
-
-      const dados = consulta.data?.dados ?? consulta.data;
-
-      if (dados?.pode_religar !== true) {
-        throw new Error(
-          'O equipamento não está autorizado para religamento.'
-        );
-      }
-
-      // Envia a solicitação após a confirmação do operador.
+      // Envia diretamente o comando original de religamento.
       const resposta = await api.post(
         `/comandos-equipamentos/${item.id}/religar`,
         {
@@ -360,14 +343,15 @@ export default function Operacional({
         }
       );
 
-      if (resposta.data?.sucesso !== true) {
+      // Verifica o retorno do backend.
+      if (resposta.data?.sucesso === false) {
         throw new Error(
           resposta.data?.mensagem ||
-          'Religamento não autorizado.'
+          'Erro ao solicitar religamento.'
         );
       }
 
-      // Atualiza os dados operacionais.
+      // Atualiza a página operacional.
       await carregarDadosOperacionais();
 
       return true;
