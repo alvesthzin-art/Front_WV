@@ -41,40 +41,40 @@ export default function AlarmeGlobal({ onOpenAlarmes }) {
         let montado = true;
         let consultando = false;
         let atualizacaoPendente = false;
-    
+
         const controller = new AbortController();
-    
+
         async function consultarAlarmes() {
-    
+
             if (!montado) return;
-    
+
             // Caso exista uma consulta em andamento,
             // solicita uma nova atualização ao finalizar.
             if (consultando) {
                 atualizacaoPendente = true;
                 return;
             }
-    
+
             consultando = true;
-    
+
             try {
-    
+
                 // Consulta rápida, sem informações complementares.
                 const lista = await listarAlarmesGlobal(
                     controller.signal
                 );
-    
+
                 // Mantém a regra original dos alarmes críticos.
                 const criticos = lista.filter((alarme) =>
                     normalizar(alarme.severidade) === 'critico' &&
                     normalizar(alarme.status) === 'ativo'
                 );
-    
+
                 if (montado) {
-    
+
                     setAlarmes(criticos);
                     setFalhaConsulta(false);
-    
+
                     // Preserva o funcionamento do silenciamento.
                     setSilenciados((anteriores) =>
                         anteriores.filter((id) =>
@@ -86,69 +86,69 @@ export default function AlarmeGlobal({ onOpenAlarmes }) {
                         )
                     );
                 }
-    
+
             } catch (erro) {
-    
+
                 if (montado) {
                     setFalhaConsulta(true);
-    
+
                     console.error(
                         '[ALARME GLOBAL] Erro na consulta:',
                         erro
                     );
                 }
-    
+
             } finally {
-    
+
                 consultando = false;
-    
+
                 // Executa uma atualização pendente imediatamente.
                 if (montado && atualizacaoPendente) {
-    
+
                     atualizacaoPendente = false;
-    
+
                     void consultarAlarmes();
                 }
             }
         }
-    
+
         // Recebe a notificação de um alarme recém-cadastrado.
         function atualizarImediatamente() {
             void consultarAlarmes();
         }
-    
+
         window.addEventListener(
             'wattvision:alarme-criado',
             atualizarImediatamente
         );
-    
+
         // Consulta inicial.
         void consultarAlarmes();
-    
+
         // Monitoramento periódico de segurança.
         const intervalo = setInterval(() => {
-    
+
             if (!consultando) {
                 void consultarAlarmes();
             }
-    
+
         }, INTERVALO_CONSULTA);
-    
+
         // Libera os recursos ao sair do sistema.
         return () => {
-    
+
             montado = false;
-    
+
             controller.abort();
-    
+
             clearInterval(intervalo);
-    
+
             window.removeEventListener(
                 'wattvision:alarme-criado',
                 atualizarImediatamente
             );
         };
-    
+
     }, []);
     // ==================================================
     // HABILITAÇÃO DO ÁUDIO
@@ -367,11 +367,52 @@ export default function AlarmeGlobal({ onOpenAlarmes }) {
             box-shadow: 0 0 24px rgba(239, 68, 68, 0.7);
           }
         }
+.wattvision-alarme-critico {
+    animation: wattVisionAlarmeCritico
+        1.5s ease-in-out infinite;
 
-        .wattvision-alarme-critico {
-          animation: wattVisionAlarmeCritico
-            1.5s ease-in-out infinite;
-        }
+    color: #FFFFFF !important;
+}
+
+/* Mantém os textos brancos nos dois temas. */
+.wattvision-alarme-critico h2,
+.wattvision-alarme-critico p,
+.wattvision-alarme-critico svg {
+    color: #FFFFFF !important;
+}
+
+/* Melhora a leitura do título no projetor. */
+.wattvision-alarme-critico h2 {
+    font-size: 22px !important;
+    font-weight: 800 !important;
+}
+
+/* Melhora a leitura das informações. */
+.wattvision-alarme-critico p {
+    font-size: 15px !important;
+    font-weight: 600 !important;
+}
+
+/* Padroniza o contraste dos botões. */
+.wattvision-alarme-critico button {
+    color: #FFFFFF !important;
+    background-color: #450A0A !important;
+    border: 1px solid #FCA5A5 !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+}
+
+/* Mantém o botão Visualizar alarmes branco. */
+.wattvision-alarme-critico button:last-child {
+    background-color: #FFFFFF !important;
+    color: #991B1B !important;
+    border-color: #FFFFFF !important;
+}
+
+/* Realça os botões ao passar o mouse. */
+.wattvision-alarme-critico button:hover {
+    opacity: 0.85;
+}
 
         @media (prefers-reduced-motion: reduce) {
           .wattvision-alarme-critico {
@@ -403,10 +444,10 @@ export default function AlarmeGlobal({ onOpenAlarmes }) {
                     <div className="flex items-center gap-4">
 
                         <AlertTriangle
-                            size={36}
-                            className="shrink-0 text-red-200"
+                            size={44}
+                            strokeWidth={2.5}
+                            className="shrink-0 !text-white"
                         />
-
                         <div>
 
                             <h2 className="text-lg font-bold">
